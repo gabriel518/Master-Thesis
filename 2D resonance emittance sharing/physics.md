@@ -39,7 +39,7 @@ $$
 \dot J_1 = -\frac{\partial \mathcal{H}}{\partial \phi_1} = G (m J_1)^{\frac{m}{2}} (J_2 - n J_1)^{\frac{n}{2}} \sin\phi_1 ,
 $$
 
-and plots $\phi_1(t)$, taken in $[-\pi, \pi)$, and $\dot\phi_1(t)$. The idea is to show how the fast phase behaves around the resonance. Its time derivative is expected to vanish when the resonance is reached. 
+and plots $\phi_1(t)$, taken in $[-\pi, \pi)$, and $\dot\phi_1(t)$. The idea is to show how the slow phase behaves around the resonance. Its time derivative is expected to vanish when the resonance is reached. 
 
 ## 02a_Emittance_Sharing.py
 
