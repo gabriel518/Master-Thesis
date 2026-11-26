@@ -9,7 +9,8 @@ not depend on time, so it is conserved: the orbits are its level curves,
 drawn with a contour plot instead of being integrated.
 
 The orbits are drawn in the plane X = sqrt(2 J1) cos(phi1),
-Y = sqrt(2 J1) sin(phi1). The term (J2 - n J1)^(n/2) is real only for
+Y = -sqrt(2 J1) sin(phi1) (the minus sign makes (X, Y) a canonical pair,
+see 01b). The term (J2 - n J1)^(n/2) is real only for
 J1 <= J2 / n, i.e. inside the circle of radius sqrt(2 J2 / n), drawn in red.
 The separatrix is drawn in black.
 """
@@ -28,7 +29,7 @@ except NameError:    # cells run one by one in an interactive window
 FIG_PREFIX = '01a'
 
 RESONANCE = (1, 2)    # (m, n)
-DELTA = 1.0           # distance to the resonance
+DELTA = 0.5           # distance to the resonance
 ALPHA_11 = 0.5
 ALPHA_12 = 0.0
 G = 1.0
@@ -68,7 +69,7 @@ def plot_portrait(ax, delta):
     r_max = np.sqrt(2 * J2 / n)
     xy = np.linspace(-1.05 * r_max, 1.05 * r_max, N_GRID)
     X, Y = np.meshgrid(xy, xy)
-    H = hamiltonian(np.arctan2(Y, X), (X**2 + Y**2) / 2, delta)
+    H = hamiltonian(np.arctan2(-Y, X), (X**2 + Y**2) / 2, delta)
     levels = np.linspace(np.nanmin(H), np.nanmax(H), N_LEVELS)
     ax.contour(X, Y, H, levels=levels, cmap='viridis', linewidths=0.8)
     ax.contour(X, Y, H, levels=[separatrix_level(delta)], colors='k', linewidths=1.8)
