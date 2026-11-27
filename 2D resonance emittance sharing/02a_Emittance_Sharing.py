@@ -50,7 +50,7 @@ N_TURNS = int(1e6)             # omega_y is swept over the whole simulation
 N_PART = int(1e4)
 EPSILON_X = 1e-4               # initial emittances (mean actions)
 EPSILON_Y = 1e-4
-SEED = 123
+SEED = 1234
 
 # Simulation parameters written in the figure names
 FIG_TAG = (f'wx{OMEGA_X}_res{RESONANCE[0]}-{RESONANCE[1]}_dmax{DELTA_MAX}'

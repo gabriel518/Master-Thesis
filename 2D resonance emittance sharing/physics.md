@@ -68,10 +68,24 @@ The final distributions of $J_x$ and $J_y$ are compared with the initial ones, t
 
 The sharing is adiabatic if the action is conserved away from the coupling arc and the jump at the crossing is the one predicted above. With a linear sweep, $\mathcal{H} = \epsilon t J_1 + \mathcal{H}_0(J_1) + G \mathcal{H}_1(\phi_1, J_1)$ with $\epsilon = 2\delta_{max}/N$ the sweep rate per turn. With the rescaled time $\bar t = G t$, the sweep only enters through $\epsilon / G^2$ (paper, Eqs. 52–54): the adiabaticity parameter, which must be small. Since $G \propto K_r$, we use $\epsilon / K_r^2$.
 
-**02b_Sharing_Adiabaticity.py** repeats the sharing of `02a_Emittance_Sharing.py` for several numbers of turns $N$ at fixed $\delta_{max}$. Varying $\delta_{max}$ would also change which part of the beam the coupling arc sweeps (a geometric effect), so only the sweep speed is varied. It plots the final $\langle J_x \rangle$, $\langle J_y \rangle$ and the figure of merit (paper, Eq. 56)
+**02b_Sharing_Adiabaticity.py** repeats the sharing of `02a_Emittance_Sharing.py` at fixed $\delta_{max}$: varying $\delta_{max}$ would also change which part of the beam the coupling arc sweeps (a geometric effect). Three scans test whether $\epsilon / K_r^2$ is the only relevant parameter: $N$ varied at fixed $K_r$, $K_r$ varied at fixed $N$ (both should give the same curve), and $N$ and $K_r$ varied together at constant $\epsilon / K_r^2$ (the result should not change). $K_r$ also sets the amplitude detuning ($\alpha \propto K_r^2$) and, at fixed emittance, the size of the beam compared with the nonlinearity, which can break this scaling. The script plots the final $\langle J_x \rangle$, $\langle J_y \rangle$ and the figure of merit (paper, Eq. 56)
 
 $$
 P_{na} = 1 - \frac{\langle J_{x,f} \rangle - \langle J_{x,i} \rangle}{(m/n) \langle J_{y,i} \rangle - \langle J_{x,i} \rangle}
 $$
 
-as functions of $\epsilon / K_r^2$. $P_{na} = 0$ for a perfect sharing and $1$ for no sharing.
+as functions of $\epsilon / K_r^2$ (first two scans) or of $N$ (constant ratio). $P_{na} = 0$ for a perfect sharing and $1$ for no sharing.
+
+$P_{na}$ only checks the mean actions. To check the whole distribution, the final actions are compared with the perfect-sharing distribution (paper, Eq. 45)
+
+$$
+\rho_f(J_x, J_y) = \frac{1}{\varepsilon_{x,f} \varepsilon_{y,f}} \exp\left( -\frac{J_x}{\varepsilon_{x,f}} - \frac{J_y}{\varepsilon_{y,f}} \right), \qquad \varepsilon_{x,f} = \frac{m}{n} \varepsilon_{y,i}, \quad \varepsilon_{y,f} = \frac{n}{m} \varepsilon_{x,i} .
+$$
+
+It factorises, so each marginal is tested against its exponential with a one-sample Kolmogorov–Smirnov test, which compares the empirical cumulative distribution with the theoretical one. The target emittances are fixed by the theory, not fitted on the sample, so the standard test applies. A small p-value rejects the perfect-sharing distribution; a large one only means that no deviation is detected with this number of particles. The p-values are plotted against $N$, against $K_r$, and against $N$ (with the corresponding $K_r$) at constant $\epsilon / K_r^2$.
+
+## 02c_Emittance_Evolution.py
+
+**02c_Emittance_Evolution.py** follows the beam during a single sweep, with parameters for which the sharing of `02a_Emittance_Sharing.py` is close to optimal. It plots $\langle J_x \rangle$ and $\langle J_y \rangle$ against the number of turns, together with the initial emittances and the perfect-sharing ones, to show when and how fast the exchange happens.
+
+At each recorded turn, each marginal is also tested with the Kolmogorov–Smirnov test of `02b_Sharing_Adiabaticity.py`. Only the initial and the perfect-sharing distributions are known, so the reference is the initial exponential while $\delta > 0$ and the perfect-sharing one while $\delta < 0$. The p-values are meaningless near the crossing, but far from it they show how long the beam keeps its initial distribution and how closely it reaches the final one.

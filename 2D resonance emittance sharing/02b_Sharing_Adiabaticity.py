@@ -3,11 +3,11 @@
 
 Same tracking as 02a (4D Henon-like map, exponential initial distribution,
 omega_y swept linearly from m omega_x / n + delta_max to
-m omega_x / n - delta_max), repeated for several numbers of turns N of the
-sweep. delta_max is kept fixed, so that the geometry of the sweep (which part
-of the beam the coupling arc crosses, kappa_geom, Eq. 51 of the paper) is the
-same in every case and only the sweep speed changes. The same initial
-particles are used for every N.
+m omega_x / n - delta_max in N turns), repeated for several values of the
+number of turns N and of the multipole strength K_r. delta_max is kept fixed,
+so that the geometry of the sweep (which part of the beam the coupling arc
+crosses, kappa_geom, Eq. 51 of the paper) is the same in every case. The same
+initial particles are used in every case.
 
 Adiabaticity parameter (Bazzani, Capoani, Giovannozzi, EPJ Plus 137:594
 (2022), Eqs. 52-54): with H = eps t J1 + H0(J1) + G H1(phi1, J1) and the time
@@ -15,8 +15,18 @@ rescaling t' = G t, the sweep only enters through eps / G^2, where
 
     eps = 2 delta_max / N    (sweep rate of delta, per turn).
 
-G is proportional to the multipole strength K_r, so the ratio is computed as
-eps / K_r^2. The exchange is adiabatic when this ratio is small.
+G is proportional to K_r, so the ratio is computed as eps / K_r^2. The
+exchange is adiabatic when this ratio is small. Three scans are done:
+
+  1. N varied at fixed K_r,
+  2. K_r varied at fixed N,
+  3. N and K_r varied together at constant eps / K_r^2.
+
+If eps / K_r^2 is the only relevant parameter, scans 1 and 2 give the same
+curve, and scan 3 gives the same result for every (N, K_r). Note that K_r
+also scales the amplitude detuning (alpha ~ K_r^2) and, at fixed emittance,
+the size of the beam compared with the nonlinearity, which can break this
+scaling.
 
 Figure of merit (Eq. 56 of the paper):
 
@@ -24,6 +34,14 @@ Figure of merit (Eq. 56 of the paper):
 
 0 for a perfect sharing, 1 for no sharing. The theoretical final values for a
 perfect sharing are <Jx,f> = (m/n) <Jy,i> and <Jy,f> = (n/m) <Jx,i> (Eq. 46).
+
+Goodness of fit: for a perfect sharing the final distribution is
+rho_f = exp(-Jx/eps_x,f - Jy/eps_y,f) / (eps_x,f eps_y,f) (Eq. 45), with the
+target emittances above. It factorises, so each final marginal is tested
+against its exponential with a one-sample Kolmogorov-Smirnov test (the
+emittances are fixed by the theory, not fitted on the sample). A small
+p-value rejects the perfect-sharing distribution; a large one only means that
+no deviation is detected with N_PART particles.
 """
 
 # %% Imports
@@ -32,6 +50,7 @@ from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.stats import kstest
 
 # %% Parameters
 try:    # figures are saved next to this script
@@ -45,21 +64,28 @@ RESONANCE_K = 0                # integer k of the resonance condition
 DELTA_MAX = 0.1                # largest distance to the resonance [rad], fixed
 
 ORDER_R = 2                    # multipole order r of the kick
-K_R = 1.0                      # normal multipole strength K_r
 J_R = 0.0                      # skew multipole strength J_r
 BETA_X = 1.0
 BETA_Y = 1.0
 
-N_TURNS_VALUES = [int(1e3), int(3e3), int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
-N_PART = int(1e4)              # particles per number of turns
+# scan 1: N varied at fixed K_r
+SCAN_N_K = 1.0
+SCAN_N_VALUES = [int(1e3), int(3e3), int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
+# scan 2: K_r varied at fixed N (same range of eps / K_r^2 as scan 1)
+SCAN_K_N = int(1e5)
+SCAN_K_VALUES = [0.1, 0.18, 0.32, 0.56, 1.0, 1.78, 3.16]
+# scan 3: N and K_r varied together, K_r = sqrt(2 delta_max / (N ratio))
+SCAN_CONST_RATIO = 2e-6
+SCAN_CONST_N_VALUES = [int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
+
+N_PART = int(1e4)              # particles per case
 EPSILON_X = 1e-4               # initial emittances (mean actions)
 EPSILON_Y = 1e-4
-SEED = 123
+SEED = 1234
+P_FLOOR = 1e-4                 # bottom of the p-value axis; smaller p drawn as triangles
 
 FIG_TAG = (f'wx{OMEGA_X}_res{RESONANCE[0]}-{RESONANCE[1]}_dmax{DELTA_MAX}'
-           f'_r{ORDER_R}_K{K_R}_J{J_R}'
-           f'_turns{min(N_TURNS_VALUES):.0e}-{max(N_TURNS_VALUES):.0e}_part{N_PART:.0e}'
-           f'_ex{EPSILON_X:.0e}_ey{EPSILON_Y:.0e}')
+           f'_r{ORDER_R}_J{J_R}_part{N_PART:.0e}_ex{EPSILON_X:.0e}_ey{EPSILON_Y:.0e}')
 
 
 # %% Functions (same as 02a)
@@ -69,12 +95,12 @@ def omega_y_from_resonance(omega_x, resonance, delta, k=RESONANCE_K):
     return (m * omega_x - 2 * np.pi * k) / n + delta
 
 
-def henon_step(x, px, y, py, omega_x, omega_y,
-               order=ORDER_R, k_r=K_R, j_r=J_R, beta_x=BETA_X, beta_y=BETA_Y):
+def henon_step(x, px, y, py, omega_x, omega_y, k_r,
+               order=ORDER_R, j_r=J_R, beta_x=BETA_X, beta_y=BETA_Y):
     """One turn of the map for every particle at once (numpy arrays).
 
     The multipole kick is applied first, then the rotation in each plane.
-    omega_x and omega_y may be scalars or arrays broadcastable to x.
+    omega_x, omega_y and k_r may be scalars or arrays broadcastable to x.
     """
     sbx, sby = np.sqrt(beta_x), np.sqrt(beta_y)
     kick = (k_r + 1j * j_r) / factorial(order) * (sbx * x + 1j * sby * y) ** order
@@ -109,83 +135,189 @@ def p_na(jx_i, jy_i, jx_f, resonance=RESONANCE):
     return 1 - (jx_f - jx_i) / (m / n * jy_i - jx_i)
 
 
-# %% Initial distribution, copied once per number of turns
-# Cases sorted by decreasing N: the cases still sweeping at a given turn are
-# then the first ones, and the finished ones are simply no longer tracked.
-n_turns = np.sort(np.array(N_TURNS_VALUES))[::-1]
-n_cases = len(n_turns)
+def run_sharing(coords, n_turns, k_values, name):
+    """Sweep the resonance for each case (n_turns[c] turns, strength k_values[c]).
+
+    All the cases are tracked together, each with a copy of the initial
+    particles. They are sorted by decreasing N, so the cases still sweeping
+    at a given turn are the first ones and the finished ones are dropped.
+    Returns, in the input order, the lists of the final Jx and Jy arrays of
+    each case (lost particles removed).
+    """
+    n_turns, k_values = np.asarray(n_turns), np.asarray(k_values, dtype=float)
+    order = np.argsort(n_turns)[::-1]
+    n_sorted, k_sorted = n_turns[order], k_values[order]
+    n_cases, n_part = len(n_sorted), len(coords[0])
+    x, px, y, py = (np.tile(c, n_cases) for c in coords)
+    n_of_particle = np.repeat(n_sorted, n_part)
+    k_of_particle = np.repeat(k_sorted, n_part)
+    omega_y_res = omega_y_from_resonance(OMEGA_X, RESONANCE, 0.0)
+
+    jx_f, jy_f = [None] * n_cases, [None] * n_cases
+    n_active = n_cases
+    for turn in range(n_sorted[0]):
+        sl = slice(0, n_active * n_part)
+        delta = DELTA_MAX * (1 - 2 * turn / (n_of_particle[sl] - 1))    # +dmax -> -dmax
+        x[sl], px[sl], y[sl], py[sl] = henon_step(x[sl], px[sl], y[sl], py[sl], OMEGA_X,
+                                                  omega_y_res + delta, k_of_particle[sl])
+        while n_active > 0 and turn == n_sorted[n_active - 1] - 1:    # end of a sweep
+            c = n_active - 1
+            part = slice(c * n_part, (c + 1) * n_part)
+            jx, jy = actions(x[part], px[part], y[part], py[part])
+            alive = np.isfinite(jx) & np.isfinite(jy)
+            if not alive.all():
+                print(f'{name}: N = {n_sorted[c]:.0e}, K_r = {k_sorted[c]:.3g}: '
+                      f'{n_part - alive.sum()} particles lost')
+            jx_f[c], jy_f[c] = jx[alive], jy[alive]
+            print(f'{name}: N = {n_sorted[c]:.0e}, K_r = {k_sorted[c]:.3g} done')
+            n_active -= 1
+
+    unsort = np.argsort(order)
+    return [jx_f[c] for c in unsort], [jy_f[c] for c in unsort]
+
+
+# %% Initial distribution
 rng = np.random.default_rng(SEED)
 coords = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
 jx0, jy0 = actions(*coords)
-x, px, y, py = (np.tile(c, n_cases) for c in coords)    # case c: [c*N_PART, (c+1)*N_PART)
-n_turns_of_particle = np.repeat(n_turns, N_PART)
-
-# %% Tracking: in case c, delta goes linearly from +delta_max to -delta_max in n_turns[c] turns
-omega_y_res = omega_y_from_resonance(OMEGA_X, RESONANCE, 0.0)
-jx = np.empty((n_cases, N_PART))
-jy = np.empty((n_cases, N_PART))
-n_active = n_cases
-for turn in range(n_turns[0]):
-    sl = slice(0, n_active * N_PART)
-    n_c = n_turns_of_particle[sl]
-    delta = DELTA_MAX * (1 - 2 * turn / (n_c - 1))    # same law as np.linspace(+dmax, -dmax, N)
-    x[sl], px[sl], y[sl], py[sl] = henon_step(x[sl], px[sl], y[sl], py[sl], OMEGA_X,
-                                              omega_y_res + delta)
-    while n_active > 0 and turn == n_turns[n_active - 1] - 1:    # end of the sweep of a case
-        c = n_active - 1
-        part = slice(c * N_PART, (c + 1) * N_PART)
-        jx[c], jy[c] = actions(x[part], px[part], y[part], py[part])
-        print(f'N = {n_turns[c]:.0e} done')
-        n_active -= 1
-
-# %% Results per number of turns
-m, n = RESONANCE
-ratio = 2 * DELTA_MAX / n_turns / K_R**2    # eps / K_r^2
 jx_i, jy_i = jx0.mean(), jy0.mean()
-jx_f = np.empty(n_cases)
-jy_f = np.empty(n_cases)
-for c in range(n_cases):
-    alive = np.isfinite(jx[c]) & np.isfinite(jy[c])
-    jx_f[c], jy_f[c] = jx[c, alive].mean(), jy[c, alive].mean()
-    if not alive.all():
-        print(f'N = {n_turns[c]:.0e}: {N_PART - alive.sum()} particles lost')
-pna = p_na(jx_i, jy_i, jx_f)
-for c in range(n_cases):
-    print(f'N = {n_turns[c]:.0e}, eps/K^2 = {ratio[c]:.2e}: '
-          f'<Jx,f> = {jx_f[c]:.3e}, <Jy,f> = {jy_f[c]:.3e}, P_na = {pna[c]:.3f}')
+m, n = RESONANCE
 
-# %% Plot
+# %% Scans: each one is a dict with N, K_r, ratio, final <Jx>, <Jy> and P_na
+scan_defs = {
+    'N varied': (np.array(SCAN_N_VALUES), np.full(len(SCAN_N_VALUES), SCAN_N_K)),
+    'K_r varied': (np.full(len(SCAN_K_VALUES), SCAN_K_N), np.array(SCAN_K_VALUES)),
+    'constant ratio': (np.array(SCAN_CONST_N_VALUES),
+                       np.sqrt(2 * DELTA_MAX / (np.array(SCAN_CONST_N_VALUES) * SCAN_CONST_RATIO))),
+}
+scans = {}
+eps_x_th, eps_y_th = m / n * jy_i, n / m * jx_i    # target emittances (Eq. 46)
+for name, (n_turns, k_values) in scan_defs.items():
+    jx_list, jy_list = run_sharing(coords, n_turns, k_values, name)
+    jx_f = np.array([j.mean() for j in jx_list])
+    jy_f = np.array([j.mean() for j in jy_list])
+    ratio = 2 * DELTA_MAX / n_turns / k_values**2    # eps / K_r^2
+    # KS test of each final marginal against the target exponential
+    p_x = np.array([kstest(j, 'expon', args=(0, eps_x_th)).pvalue for j in jx_list])
+    p_y = np.array([kstest(j, 'expon', args=(0, eps_y_th)).pvalue for j in jy_list])
+    scans[name] = dict(N=n_turns, K=k_values, ratio=ratio, jx=jx_f, jy=jy_f,
+                       pna=p_na(jx_i, jy_i, jx_f), p_x=p_x, p_y=p_y)
+    for c in range(len(n_turns)):
+        print(f'{name}: N = {n_turns[c]:.0e}, K_r = {k_values[c]:.3g}, '
+              f'eps/K^2 = {ratio[c]:.2e}: <Jx,f> = {jx_f[c]:.3e}, '
+              f'<Jy,f> = {jy_f[c]:.3e}, P_na = {scans[name]["pna"][c]:.3f}, '
+              f'KS p-values: Jx {p_x[c]:.2e}, Jy {p_y[c]:.2e}')
+
+
+# %% Plot helpers
+def plot_reference_actions(ax):
+    ax.axhline(m / n * jy_i, color='C0', ls='--', lw=1,
+               label=r'perfect sharing $(m/n)\langle J_{y,i} \rangle$')
+    ax.axhline(n / m * jx_i, color='C3', ls='--', lw=1,
+               label=r'perfect sharing $(n/m)\langle J_{x,i} \rangle$')
+    ax.axhline(jx_i, color='C0', ls=':', lw=1, label=r'initial $\langle J_x \rangle$')
+    ax.axhline(jy_i, color='C3', ls=':', lw=1, label=r'initial $\langle J_y \rangle$')
+
+
+RATIO_LABEL = r'$\epsilon / K_r^2 = 2\delta_{max} / (N K_r^2)$'
+SUPTITLE = (f'Crossing of the {RESONANCE} resonance, '
+            rf'$\omega_x$={OMEGA_X}, $\delta_{{max}}$={DELTA_MAX}')
+
+# %% Plot 1: N varied and K_r varied, vs eps / K_r^2
+styles = {'N varied': ('o', '-', f'N varied, $K_r$={SCAN_N_K}'),
+          'K_r varied': ('^', '--', f'$K_r$ varied, N={SCAN_K_N:.0e}')}
 fig, (ax_j, ax_p) = plt.subplots(1, 2, figsize=(12, 4.8))
-xlabel = r'$\epsilon / K_r^2 = 2\delta_{max} / (N K_r^2)$'
+for name, (marker, ls, label) in styles.items():
+    s = scans[name]
+    ax_j.plot(s['ratio'], s['jx'], marker=marker, ls=ls, color='C0',
+              label=r'$\langle J_x \rangle$ final, ' + label)
+    ax_j.plot(s['ratio'], s['jy'], marker=marker, ls=ls, color='C3',
+              label=r'$\langle J_y \rangle$ final, ' + label)
+    ax_p.plot(s['ratio'], s['pna'], marker=marker, ls=ls, color='k', label=label)
+plot_reference_actions(ax_j)
+for ax in (ax_j, ax_p):
+    ax.set_xscale('log')
+    ax.set_xlabel(RATIO_LABEL)
+ax_j.set_ylabel('mean action')
+ax_j.set_title('Final mean actions')
+ax_j.legend(fontsize=6)
+ax_p.axhline(0, color='0.6', lw=0.8)
+ax_p.set_ylabel(r'$P_{na}$')
+ax_p.set_ylim(0, 1)
+ax_p.set_title(r'Figure of merit $P_{na}$ (0: perfect sharing, 1: none)')
+ax_p.legend(fontsize=8)
+fig.suptitle(SUPTITLE)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_{FIG_TAG}.png', dpi=200)
+plt.show()
 
-ax_j.plot(ratio, jx_f, 'o-', color='C0', label=r'$\langle J_x \rangle$ final')
-ax_j.plot(ratio, jy_f, 's-', color='C3', label=r'$\langle J_y \rangle$ final')
-ax_j.axhline(m / n * jy_i, color='C0', ls='--', lw=1,
-             label=r'perfect sharing $(m/n)\langle J_{y,i} \rangle$')
-ax_j.axhline(n / m * jx_i, color='C3', ls='--', lw=1,
-             label=r'perfect sharing $(n/m)\langle J_{x,i} \rangle$')
-ax_j.axhline(jx_i, color='C0', ls=':', lw=1, label=r'initial $\langle J_x \rangle$')
-ax_j.axhline(jy_i, color='C3', ls=':', lw=1, label=r'initial $\langle J_y \rangle$')
-ax_j.set_xscale('log')
-ax_j.set_xlabel(xlabel)
+# %% Plot 2: N and K_r varied together at constant eps / K_r^2
+s = scans['constant ratio']
+fig, (ax_j, ax_p) = plt.subplots(1, 2, figsize=(12, 4.8))
+ax_j.plot(s['N'], s['jx'], 'o-', color='C0', label=r'$\langle J_x \rangle$ final')
+ax_j.plot(s['N'], s['jy'], 's-', color='C3', label=r'$\langle J_y \rangle$ final')
+plot_reference_actions(ax_j)
+ax_p.plot(s['N'], s['pna'], 'o-', color='k')
+ax_p.axhline(0, color='0.6', lw=0.8)
+for c in range(len(s['N'])):    # K_r of each point
+    ax_p.annotate(f'$K_r$={s["K"][c]:.2f}', (s['N'][c], s['pna'][c]),
+                  textcoords='offset points', xytext=(4, 4), fontsize=7)
+for ax in (ax_j, ax_p):
+    ax.set_xscale('log')
+    ax.set_xlabel(r'N (with $K_r = \sqrt{2\delta_{max} / (N\, \epsilon/K_r^2)}$)')
 ax_j.set_ylabel('mean action')
 ax_j.set_title('Final mean actions')
 ax_j.legend(fontsize=7)
-
-ax_p.plot(ratio, pna, 'o-', color='k')
-ax_p.axhline(0, color='0.6', lw=0.8)
-ax_p.set_xscale('log')
-ax_p.set_xlabel(xlabel)
 ax_p.set_ylabel(r'$P_{na}$')
-ax_p.set_title(r'Figure of merit $P_{na}$ (0: perfect sharing, 1: none)')
-for c in range(n_cases):    # number of turns of each point
-    ax_p.annotate(f'N={n_turns[c]:.0e}', (ratio[c], pna[c]), textcoords='offset points',
-                  xytext=(4, 4), fontsize=7)
-
-fig.suptitle(f'Crossing of the {RESONANCE} resonance, '
-             rf'$\omega_x$={OMEGA_X}, $\delta_{{max}}$={DELTA_MAX}, $K_r$={K_R}')
+ax_p.set_ylim(0, 1)
+ax_p.set_title(r'Figure of merit $P_{na}$')
+fig.suptitle(SUPTITLE + rf', constant $\epsilon / K_r^2$ = {SCAN_CONST_RATIO:.0e}')
 fig.tight_layout()
-fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_{FIG_TAG}.png', dpi=200)
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_const_ratio{SCAN_CONST_RATIO:.0e}_{FIG_TAG}.png',
+            dpi=200)
+plt.show()
+
+# %% Plot 3: KS p-values vs N, vs K_r, and vs (N, K_r) at constant ratio
+fig, axes = plt.subplots(3, 1, figsize=(7, 11))
+panels = [('N varied', 'N', f'N (with $K_r$={SCAN_N_K})'),
+          ('K_r varied', 'K', f'$K_r$ (with N={SCAN_K_N:.0e})'),
+          ('constant ratio', 'N', 'N')]
+for ax, (name, key, xlabel) in zip(axes, panels):
+    s = scans[name]
+    for p, marker, color, label in [(s['p_x'], 'o', 'C0', r'$J_x$ vs target exponential'),
+                                    (s['p_y'], 's', 'C3', r'$J_y$ vs target exponential')]:
+        below = p < P_FLOOR    # drawn as triangles on the bottom of the axis
+        ax.plot(s[key], np.where(below, np.nan, p), marker + '-', color=color, label=label)
+        ax.plot(s[key][below], np.full(below.sum(), P_FLOOR), 'v', ms=6, color=color,
+                clip_on=False)
+    ax.plot([], [], 'v', color='0.4', label=f'p < {P_FLOOR:g}')
+    ax.axhline(0.05, color='0.5', ls='--', lw=0.8, label='p = 0.05')
+    ax.set_xscale('log')
+    ax.set_yscale('log')
+    ax.set_ylim(P_FLOOR, 1)
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel('KS p-value')
+    ax.legend(fontsize=7)
+axes[0].set_title('N varied')
+axes[1].set_title(r'$K_r$ varied')
+# constant ratio: K_r = sqrt(2 delta_max / (N ratio)) on the top axis
+def n_to_k(nn):
+    with np.errstate(divide='ignore'):
+        return np.sqrt(2 * DELTA_MAX / (np.asarray(nn, dtype=float) * SCAN_CONST_RATIO))
+
+
+def k_to_n(kk):
+    with np.errstate(divide='ignore'):
+        return 2 * DELTA_MAX / (np.asarray(kk, dtype=float)**2 * SCAN_CONST_RATIO)
+
+
+top = axes[2].secondary_xaxis('top', functions=(n_to_k, k_to_n))
+top.set_xlabel('$K_r$')
+axes[2].set_title(rf'N and $K_r$ varied, constant $\epsilon / K_r^2$ = {SCAN_CONST_RATIO:.0e}', pad=28)
+fig.suptitle(SUPTITLE + '\nKS test of the final actions against the perfect-sharing distribution',
+             fontsize=10)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_ks_{FIG_TAG}.png', dpi=200)
 plt.show()
 
 # %%
