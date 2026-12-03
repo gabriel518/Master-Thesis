@@ -12,6 +12,12 @@ The order of the resonance is $m + n$.
 
 **00a_Resonance_Web.py** plots the resonance web: every line $m\,\omega_x - n\,\omega_y = 2\pi k$ up to a maximum order, in the $(\omega_x, \omega_y)$ plane, darker for lower orders, together with the working point.
 
+![Resonance web](00a_resonance_web_order8_wx2.0-3.0_wy2.0-3.0.png)
+
+Here the difference resonances up to order 8 are drawn for $\omega_x, \omega_y \in [2, 3]$. The lines become denser as the order grows, so a working point is never far from a high-order resonance; the low orders (thick lines) are the ones to watch.
+
+This plot was produced by [00a_Resonance_Web.py](00a_Resonance_Web.py).
+
 ## 01a_Phase_Space_Portrait.py, 01b_Integrator_Comparision.py and 01c_Orbit_Period.py
 
 Near the $(m, n)$ resonance, the dynamics is described by the one degree of freedom resonant Hamiltonian (Bazzani, Capoani, Giovannozzi, EPJ Plus 137:594 (2022), Eq. 6)
@@ -36,9 +42,31 @@ $$
 \mathcal{H}_{sep} = \left( \frac{\alpha_{11}}{n^2} + \frac{\alpha_{12}}{n} \right) J_2^2 + \frac{\delta}{n} J_2 .
 $$
 
-**01b_Integrator_Comparision.py** integrates one orbit with a symplectic and a non-symplectic integrator and compares the conservation of $\mathcal{H}$. $\mathcal{H}$ is not separable, so the symplectic integrator is the implicit Gauss–Legendre Runge–Kutta method (order $2\ell$ with $\ell$ stages, fixed step). It conserves exactly a modified Hamiltonian $\tilde{\mathcal{H}} = \mathcal{H} + \mathcal{O}(h^{2\ell})$, so the energy error stays bounded, while an adaptive Runge–Kutta (RK45) shows a drift. This justifies the use of the symplectic integrator for long integrations.
+![Portrait (1, 2), delta = 0.5](01a_phase_space_portrait_res1-2_delta0.5_a110.5_a120.0.png) ![Portrait (1, 2), delta = -1](01a_phase_space_portrait_res1-2_delta-1.0_a110.5_a120.0.png)
 
-**01c_Orbit_Period.py** computes, with the symplectic integrator, the period of the orbits starting on the axis $Y = 0$, $X = X_0 > 0$. $\delta$ is chosen so that the coupling arc goes through the origin ($\mathcal{H}_{sep} = 0$, i.e. $\delta = -(\alpha_{11}/n + \alpha_{12}) J_2$). The period is the time of the second crossing of $Y = 0$ in the same direction as at $t = 0$. It is minimal at the elliptic fixed point and diverges when the orbit approaches the separatrix (the coupling arc or the allowed circle). This period is the fast time scale that the sweep of $\delta$ must be compared with for the crossing to be adiabatic.
+Here the portrait of the $(1, 2)$ resonance is drawn on both sides of the resonance ($\delta = 0.5$ and $\delta = -1$, $\alpha_{11} = 0.5$). The coupling arc divides the allowed circle into two regions, each around a stable fixed point. Changing the sign of $\delta$ moves the arc from one side of the circle to the other: this is the sweep used for the emittance sharing.
+
+![Portrait (1, 3), delta = 0.8](01a_phase_space_portrait_res1-3_delta0.8_a110.0_a120.0.png)
+
+For a fourth-order resonance, $(1, 3)$ with $\delta = 0.8$ ($\alpha_{11} = \alpha_{12} = 0$), the topology is richer (paper, Sect. 2.4.2). There are two elliptic fixed points and one hyperbolic fixed point, close to the allowed circle on the right, where the level curves pinch. The separatrix through the hyperbolic point bounds an extra region $\hat S$: the thin crescent between these pinched level curves and the allowed circle. $\hat S$ is there but its boundary is not drawn: the black curve is the level $\mathcal{H}_{sep}$ of the allowed circle, and for $n = 3$ the hyperbolic point does not lie on that level. Inside the circle, this level is only a closed orbit around the right elliptic point. As $\delta$ decreases, $\hat S$ is pushed against the circle and becomes too thin to be seen (e.g. at $\delta = 0.1$).
+
+These plots were produced by [01a_Phase_Space_Portrait.py](01a_Phase_Space_Portrait.py).
+
+**01b_Integrator_Comparision.py** integrates one orbit with a symplectic and a non-symplectic integrator and compares the conservation of $\mathcal{H}$. $\mathcal{H}$ is not separable, so the symplectic integrator is the implicit Gauss–Legendre Runge–Kutta method (order $2\ell$ with $\ell$ stages, fixed step). It conserves exactly a modified Hamiltonian $\tilde{\mathcal{H}} = \mathcal{H} + \mathcal{O}(h^{2\ell})$, so the energy error stays bounded, while an adaptive Runge–Kutta (RK45) shows a drift. This justifies the use of the symplectic integrator for integrations.
+
+![Integrator comparison](01b_integrator_comparison_res1-2_delta0.5_a110.5_a120.0_J00.05_phi00.0_GL2_h0.01_T1000.png)
+
+Here one orbit of the $(1, 2)$ resonance ($\delta = 0.5$, $J_1(0) = 0.05$) is integrated up to $t = 1000$. With Gauss–Legendre (order 4, $h = 0.01$) the error on $\mathcal{H}$ oscillates and stays bounded. With RK45 ($\mathrm{rtol} = 10^{-10}$) it decreases linearly: a secular drift that keeps growing with time.
+
+This plot was produced by [01b_Integrator_Comparision.py](01b_Integrator_Comparision.py).
+
+**01c_Orbit_Period.py** computes, with the symplectic integrator, the period of the orbits starting on the axis $Y = 0$, $X = X_0 > 0$. $\delta$ is chosen so that the coupling arc goes through the origin ($\mathcal{H}_{sep} = 0$, i.e. $\delta = -(\alpha_{11}/n + \alpha_{12}) J_2$). The period is the time of the second crossing of $Y = 0$ in the same direction as at $t = 0$. It is minimal at the elliptic fixed point and diverges when the orbit approaches the separatrix (the coupling arc or the allowed circle). This period is the fast time scale that the sweep of $\delta$ must be compared with for the crossing to be adiabatic. The divergence of the period near the separatrix breaks adiabaticity, hence the conservation of $I$, for the particles passing on these orbits: this breaking is what allows the emittance exchange.
+
+![Orbit period](01c_orbit_period_res1-2_delta-0.25_a110.5_a120.0_GL2_h0.02_n40.png)
+
+Here 40 orbits of the $(1, 2)$ resonance ($\delta = -0.25$, $\alpha_{11} = 0.5$) start on the axis $Y = 0$. The period is minimal near the elliptic fixed point and grows when $X_0 \to 0$ (coupling arc) or $X_0 \to 1$ (allowed circle). Each orbit crosses the axis on both sides of the fixed point, so the two branches of the curve describe the same orbits.
+
+This plot was produced by [01c_Orbit_Period.py](01c_Orbit_Period.py).
 
 ## 02a_Emittance_Sharing.py
 
@@ -64,6 +92,16 @@ $$
 
 The final distributions of $J_x$ and $J_y$ are compared with the initial ones, to measure how the emittance has been shared.
 
+![Emittance sharing](02a_emittance_sharing_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+Here $10^4$ particles cross the $(1, 2)$ resonance in $10^6$ turns ($\delta_{max} = 0.1$, $K_r = 1$, $\varepsilon_x = \varepsilon_y = 10^{-4}$). The final distributions are still exponential, with mean actions (in the legend) close to the perfect-sharing values $(m/n)\varepsilon_y$ and $(n/m)\varepsilon_x$.
+
+![Coordinates](02a_emittance_sharing_coordinates_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+In the coordinates, the sharing narrows the horizontal distributions and widens the vertical ones, which stay centred and Gaussian-like.
+
+These plots were produced by [02a_Emittance_Sharing.py](02a_Emittance_Sharing.py).
+
 ## 02b_Sharing_Adiabaticity.py
 
 The sharing is adiabatic if the action is conserved away from the coupling arc and the jump at the crossing is the one predicted above. With a linear sweep, $\mathcal{H} = \epsilon t J_1 + \mathcal{H}_0(J_1) + G \mathcal{H}_1(\phi_1, J_1)$ with $\epsilon = 2\delta_{max}/N$ the sweep rate per turn. With the rescaled time $\bar t = G t$, the sweep only enters through $\epsilon / G^2$ (paper, Eqs. 52–54): the adiabaticity parameter, which must be small. Since $G \propto K_r$, we use $\epsilon / K_r^2$.
@@ -84,8 +122,28 @@ $$
 
 It factorises, so each marginal is tested against its exponential with a one-sample Kolmogorov–Smirnov test, which compares the empirical cumulative distribution with the theoretical one. The target emittances are fixed by the theory, not fitted on the sample, so the standard test applies. A small p-value rejects the perfect-sharing distribution; a large one only means that no deviation is detected with this number of particles. The p-values are plotted against $N$, against $K_r$, and against $N$ (with the corresponding $K_r$) at constant $\epsilon / K_r^2$.
 
+![Sharing vs adiabaticity](02b_sharing_adiabaticity_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
+
+Here $\epsilon / K_r^2$ is varied in two independent ways ($\delta_{max} = 0.1$): either through the sweep speed, with $N$ from $10^3$ to $10^6$ at fixed $K_r = 1$ (N scan), or through the coupling strength, with $K_r$ from 0.1 to 3.16 at fixed $N = 10^5$ (K_r scan). Plotted against $\epsilon / K_r^2$, the N scan and the K_r scan fall on the same curve, so $\epsilon / K_r^2$ is indeed the relevant parameter. $P_{na}$ is close to 0 for small $\epsilon / K_r^2$ and grows towards 1 for large ones, where the sweep is too fast for the particles to follow the coupling arc.
+
+![Constant ratio](02b_sharing_adiabaticity_const_ratio2e-06_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
+
+Here $N$ (from $10^4$ to $10^6$) and $K_r$ (from 3.16 to 0.32) are varied together at constant $\epsilon / K_r^2 = 2 \times 10^{-6}$. The final actions and $P_{na}$ barely change: the result only depends on the ratio, over two decades of $N$.
+
+![KS p-values](02b_sharing_adiabaticity_ks_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
+
+The KS test gives the same picture for the whole distribution. The perfect-sharing distribution is rejected for small $N$ or small $K_r$ (fast sweep) and is no longer rejected ($p > 0.05$) for large ones. At constant ratio, all p-values stay above 0.05. The p-values also depend on the sample drawn at the start (same particles in every case), so their exact values should not be over-interpreted.
+
+These plots were produced by [02b_Sharing_Adiabaticity.py](02b_Sharing_Adiabaticity.py).
+
 ## 02c_Emittance_Evolution.py
 
 **02c_Emittance_Evolution.py** follows the beam during a single sweep, with parameters for which the sharing of `02a_Emittance_Sharing.py` is close to optimal. It plots $\langle J_x \rangle$ and $\langle J_y \rangle$ against the number of turns, together with the initial emittances and the perfect-sharing ones, to show when and how fast the exchange happens.
 
 At each recorded turn, each marginal is also tested with the Kolmogorov–Smirnov test of `02b_Sharing_Adiabaticity.py`. Only the initial and the perfect-sharing distributions are known, so the reference is the initial exponential while $\delta > 0$ and the perfect-sharing one while $\delta < 0$. The p-values are meaningless near the crossing, but far from it they show how long the beam keeps its initial distribution and how closely it reaches the final one.
+
+![Emittance evolution](02c_emittance_evolution_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+Here the beam crosses the $(1, 2)$ resonance in $10^6$ turns ($\delta_{max} = 0.1$, $K_r = 1$). The mean actions keep their initial values far before the crossing, exchange mostly around $\delta = 0$, and reach the perfect-sharing values well before the end of the sweep. The p-values follow the same pattern: large before the crossing, very small around it (no valid reference), then back above 0.05 after the crossing, where the final distribution is no longer rejected.
+
+This plot was produced by [02c_Emittance_Evolution.py](02c_Emittance_Evolution.py).
