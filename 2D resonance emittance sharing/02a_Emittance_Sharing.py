@@ -47,7 +47,7 @@ BETA_X = 1.0
 BETA_Y = 1.0
 
 N_TURNS = int(1e6)             # omega_y is swept over the whole simulation
-N_PART = int(1e4)
+N_PART = int(1e6)
 EPSILON_X = 1e-4               # initial emittances (mean actions)
 EPSILON_Y = 1e-4
 SEED = 1234
