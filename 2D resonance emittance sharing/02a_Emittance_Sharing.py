@@ -23,6 +23,7 @@ The figure is saved as emittance_sharing.png.
 """
 
 # %% Imports
+import hashlib
 from math import factorial
 
 from pathlib import Path
@@ -47,7 +48,7 @@ BETA_X = 1.0
 BETA_Y = 1.0
 
 N_TURNS = int(1e6)             # omega_y is swept over the whole simulation
-N_PART = int(1e6)
+N_PART = int(1e5)
 EPSILON_X = 1e-4               # initial emittances (mean actions)
 EPSILON_Y = 1e-4
 SEED = 1234
@@ -56,6 +57,16 @@ SEED = 1234
 FIG_TAG = (f'wx{OMEGA_X}_res{RESONANCE[0]}-{RESONANCE[1]}_dmax{DELTA_MAX}'
            f'_r{ORDER_R}_K{K_R}_J{J_R}_turns{N_TURNS:.0e}_part{N_PART:.0e}'
            f'_ex{EPSILON_X:.0e}_ey{EPSILON_Y:.0e}')
+
+# Simulation saved next to the figures; only simulated if this file is missing
+PARAMS = dict(OMEGA_X=OMEGA_X, RESONANCE=RESONANCE, RESONANCE_K=RESONANCE_K,
+              DELTA_MAX=DELTA_MAX, ORDER_R=ORDER_R, K_R=K_R, J_R=J_R,
+              BETA_X=BETA_X, BETA_Y=BETA_Y, N_TURNS=N_TURNS, N_PART=N_PART,
+              EPSILON_X=EPSILON_X, EPSILON_Y=EPSILON_Y, SEED=SEED)
+# the hash covers every parameter, so a different set of parameters never
+# gives the same file name (FIG_TAG alone does not contain all of them)
+PARAMS_HASH = hashlib.sha1(repr(sorted(PARAMS.items())).encode()).hexdigest()[:8]
+SIM_FILE = FIG_DIR / f'{FIG_PREFIX}_simulation_{FIG_TAG}_{PARAMS_HASH}.npz'
 
 
 # %% Functions
@@ -105,7 +116,7 @@ def actions(x, px, y, py):
     return (x**2 + px**2) / 2, (y**2 + py**2) / 2
 
 
-def fit_exponential(j, bins=60):
+def fit_exponential(j, bins='auto'):
     """Fit rho(J) = exp(-J/eps)/eps on the histogram by a linear fit of
     log(density) vs J (empty bins skipped, weighted by sqrt(counts)).
     Returns eps_fit, the bin centres and the densities."""
@@ -117,20 +128,48 @@ def fit_exponential(j, bins=60):
     return -1 / slope
 
 
-# %% Initial distribution
-rng = np.random.default_rng(SEED)
-x, px, y, py = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
-jx0, jy0 = actions(x, px, y, py)
-x0, px0, y0, py0 = x.copy(), px.copy(), y.copy(), py.copy()
+def load_simulation(path, params):
+    """Load the saved simulation if it exists, else return None. The
+    parameters stored in the npz (param_<name>) are checked as a safeguard."""
+    if not path.exists():
+        return None
+    data = dict(np.load(path))
+    for key, value in params.items():
+        saved = data.get(f'param_{key}')
+        if saved is None or not np.array_equal(saved, np.asarray(value)):
+            raise ValueError(f'{path.name}: parameter {key} differs from the saved one')
+    print(f'loaded {path.name}')
+    return data
 
-# %% Tracking: omega_y goes linearly from m wx/n + delta_max to m wx/n - delta_max
-deltas = np.linspace(DELTA_MAX, -DELTA_MAX, N_TURNS)
-omegas_y = omega_y_from_resonance(OMEGA_X, RESONANCE, deltas)
-for turn in range(N_TURNS):
-    x, px, y, py = henon_step(x, px, y, py, OMEGA_X, omegas_y[turn])
-    if turn % (N_TURNS // 10) == 0:
-        print(f'turn {turn} / {N_TURNS}')
 
+def save_simulation(path, params, **arrays):
+    """Save the results and every parameter (as param_<name>) in an npz."""
+    np.savez(path, **arrays, **{f'param_{k}': np.asarray(v) for k, v in params.items()})
+    print(f'saved {path.name}')
+
+
+# %% Simulation (loaded from SIM_FILE if already done)
+sim = load_simulation(SIM_FILE, PARAMS)
+if sim is None:
+    # Initial distribution
+    rng = np.random.default_rng(SEED)
+    x, px, y, py = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
+    x0, px0, y0, py0 = x.copy(), px.copy(), y.copy(), py.copy()
+
+    # Tracking: omega_y goes linearly from m wx/n + delta_max to m wx/n - delta_max
+    deltas = np.linspace(DELTA_MAX, -DELTA_MAX, N_TURNS)
+    omegas_y = omega_y_from_resonance(OMEGA_X, RESONANCE, deltas)
+    for turn in range(N_TURNS):
+        x, px, y, py = henon_step(x, px, y, py, OMEGA_X, omegas_y[turn])
+        if turn % (N_TURNS // 10) == 0:
+            print(f'turn {turn} / {N_TURNS}')
+    save_simulation(SIM_FILE, PARAMS, x0=x0, px0=px0, y0=y0, py0=py0,
+                    x=x, px=px, y=y, py=py)
+else:
+    x0, px0, y0, py0 = sim['x0'], sim['px0'], sim['y0'], sim['py0']
+    x, px, y, py = sim['x'], sim['px'], sim['y'], sim['py']
+
+jx0, jy0 = actions(x0, px0, y0, py0)
 jx, jy = actions(x, px, y, py)
 alive = np.isfinite(jx) & np.isfinite(jy)
 print(f'{alive.sum()} / {N_PART} particles survived')
@@ -142,7 +181,8 @@ fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
 for ax, name, j_init, j_fin in [(axes[0], 'x', jx0, jx[alive]),
                                 (axes[1], 'y', jy0, jy[alive])]:
     eps_i, eps_f = fit_exponential(j_init), fit_exponential(j_fin)
-    bins = np.linspace(0, np.percentile(np.r_[j_init, j_fin], 99.5), 60)
+    bins = np.histogram_bin_edges(np.r_[j_init, j_fin], bins='auto',
+                                  range=(0, np.percentile(np.r_[j_init, j_fin], 99.5)))
     ax.hist(j_init, bins=bins, density=True, alpha=0.4,
             label=f'initial  <J>={j_init.mean():.2e}, fit eps={eps_i:.2e}')
     ax.hist(j_fin, bins=bins, density=True, alpha=0.4,
@@ -166,7 +206,8 @@ panels = [(axes[0], [('x', x0, x[alive]), ('y', y0, y[alive])], 'position'),
           (axes[1], [('p_x', px0, px[alive]), ('p_y', py0, py[alive])], 'momentum')]
 for ax, coords, label in panels:
     lim = max(np.percentile(np.abs(np.r_[c_i, c_f]), 99.5) for _, c_i, c_f in coords)
-    bins = np.linspace(-lim, lim, 80)
+    bins = np.histogram_bin_edges(np.concatenate([np.r_[c_i, c_f] for _, c_i, c_f in coords]),
+                                  bins='auto', range=(-lim, lim))
     for color, (name, c_init, c_fin) in zip(['C0', 'C3'], coords):
         ax.hist(c_init, bins=bins, density=True, histtype='step', ls='--',
                 color=color, label=f'${name}$ initial')

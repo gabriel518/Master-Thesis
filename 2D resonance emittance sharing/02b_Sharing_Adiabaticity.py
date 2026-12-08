@@ -45,6 +45,7 @@ no deviation is detected with N_PART particles.
 """
 
 # %% Imports
+import hashlib
 from math import factorial
 from pathlib import Path
 
@@ -71,12 +72,17 @@ BETA_Y = 1.0
 # scan 1: N varied at fixed K_r
 SCAN_N_K = 1.0
 SCAN_N_VALUES = [int(1e3), int(3e3), int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
-# scan 2: K_r varied at fixed N (same range of eps / K_r^2 as scan 1)
+# scan 2: K_r varied at fixed N (eps / K_r^2 from 2e-2 to 2e-8, wider than scan 1)
 SCAN_K_N = int(1e5)
-SCAN_K_VALUES = [0.1, 0.18, 0.32, 0.56, 1.0, 1.78, 3.16]
+SCAN_K_VALUES = np.logspace(-2, 1, 13).round(4).tolist()    # 0.01 to 10, 4 points per decade
 # scan 3: N and K_r varied together, K_r = sqrt(2 delta_max / (N ratio))
 SCAN_CONST_RATIO = 2e-6
 SCAN_CONST_N_VALUES = [int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
+# grid: every (N, K_r) pair, for the P_na colour map. Fewer particles per case
+# (the first GRID_N_PART of the beam), since only the mean actions are needed
+GRID_N_VALUES = np.logspace(3, 5, 9).round().astype(int).tolist()    # 1e3 to 1e5
+GRID_K_VALUES = np.logspace(-2, 1, 13).round(4).tolist()             # 0.01 to 10
+GRID_N_PART = int(1e4)
 
 N_PART = int(1e4)              # particles per case
 EPSILON_X = 1e-4               # initial emittances (mean actions)
@@ -86,6 +92,20 @@ P_FLOOR = 1e-4                 # bottom of the p-value axis; smaller p drawn as 
 
 FIG_TAG = (f'wx{OMEGA_X}_res{RESONANCE[0]}-{RESONANCE[1]}_dmax{DELTA_MAX}'
            f'_r{ORDER_R}_J{J_R}_part{N_PART:.0e}_ex{EPSILON_X:.0e}_ey{EPSILON_Y:.0e}')
+
+# Simulation saved next to the figures; only simulated if this file is missing
+PARAMS = dict(OMEGA_X=OMEGA_X, RESONANCE=RESONANCE, RESONANCE_K=RESONANCE_K,
+              DELTA_MAX=DELTA_MAX, ORDER_R=ORDER_R, J_R=J_R, BETA_X=BETA_X, BETA_Y=BETA_Y,
+              SCAN_N_K=SCAN_N_K, SCAN_N_VALUES=SCAN_N_VALUES, SCAN_K_N=SCAN_K_N,
+              SCAN_K_VALUES=SCAN_K_VALUES, SCAN_CONST_RATIO=SCAN_CONST_RATIO,
+              SCAN_CONST_N_VALUES=SCAN_CONST_N_VALUES, GRID_N_VALUES=GRID_N_VALUES,
+              GRID_K_VALUES=GRID_K_VALUES, GRID_N_PART=GRID_N_PART, N_PART=N_PART,
+              EPSILON_X=EPSILON_X, EPSILON_Y=EPSILON_Y, SEED=SEED)
+# the hash covers every parameter, so a different set of parameters never
+# gives the same file name (FIG_TAG alone does not contain all of them)
+PARAMS_HASH = hashlib.sha1(repr(sorted(PARAMS.items())).encode()).hexdigest()[:8]
+SIM_FILE = FIG_DIR / f'{FIG_PREFIX}_simulation_{FIG_TAG}_{PARAMS_HASH}.npz'
+SCAN_KEYS = {'N varied': 'scanN', 'K_r varied': 'scanK', 'constant ratio': 'scanC'}
 
 
 # %% Functions (same as 02a)
@@ -176,6 +196,26 @@ def run_sharing(coords, n_turns, k_values, name):
     return [jx_f[c] for c in unsort], [jy_f[c] for c in unsort]
 
 
+def load_simulation(path, params):
+    """Load the saved simulation if it exists, else return None. The
+    parameters stored in the npz (param_<name>) are checked as a safeguard."""
+    if not path.exists():
+        return None
+    data = dict(np.load(path))
+    for key, value in params.items():
+        saved = data.get(f'param_{key}')
+        if saved is None or not np.array_equal(saved, np.asarray(value)):
+            raise ValueError(f'{path.name}: parameter {key} differs from the saved one')
+    print(f'loaded {path.name}')
+    return data
+
+
+def save_simulation(path, params, **arrays):
+    """Save the results and every parameter (as param_<name>) in an npz."""
+    np.savez(path, **arrays, **{f'param_{k}': np.asarray(v) for k, v in params.items()})
+    print(f'saved {path.name}')
+
+
 # %% Initial distribution
 rng = np.random.default_rng(SEED)
 coords = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
@@ -192,8 +232,19 @@ scan_defs = {
 }
 scans = {}
 eps_x_th, eps_y_th = m / n * jy_i, n / m * jx_i    # target emittances (Eq. 46)
+sim = load_simulation(SIM_FILE, PARAMS)
+final_actions = {}
 for name, (n_turns, k_values) in scan_defs.items():
-    jx_list, jy_list = run_sharing(coords, n_turns, k_values, name)
+    key = SCAN_KEYS[name]
+    if sim is None:
+        jx_list, jy_list = run_sharing(coords, n_turns, k_values, name)
+    else:    # final actions of each case, lost particles stored as nan
+        jx_list = [j[np.isfinite(j)] for j in sim[f'{key}_jx']]
+        jy_list = [j[np.isfinite(j)] for j in sim[f'{key}_jy']]
+    final_actions[f'{key}_jx'] = np.array([np.pad(j, (0, N_PART - len(j)), constant_values=np.nan)
+                                           for j in jx_list])
+    final_actions[f'{key}_jy'] = np.array([np.pad(j, (0, N_PART - len(j)), constant_values=np.nan)
+                                           for j in jy_list])
     jx_f = np.array([j.mean() for j in jx_list])
     jy_f = np.array([j.mean() for j in jy_list])
     ratio = 2 * DELTA_MAX / n_turns / k_values**2    # eps / K_r^2
@@ -207,6 +258,20 @@ for name, (n_turns, k_values) in scan_defs.items():
               f'eps/K^2 = {ratio[c]:.2e}: <Jx,f> = {jx_f[c]:.3e}, '
               f'<Jy,f> = {jy_f[c]:.3e}, P_na = {scans[name]["pna"][c]:.3f}, '
               f'KS p-values: Jx {p_x[c]:.2e}, Jy {p_y[c]:.2e}')
+
+# %% Grid in (N, K_r) for the P_na colour map
+grid_N, grid_K = np.meshgrid(GRID_N_VALUES, GRID_K_VALUES)    # shape (n_K, n_N)
+grid_coords = tuple(c[:GRID_N_PART] for c in coords)
+gjx_i, gjy_i = (j[:GRID_N_PART].mean() for j in (jx0, jy0))
+if sim is None:
+    jx_list, jy_list = run_sharing(grid_coords, grid_N.ravel(), grid_K.ravel(), 'grid')
+    grid_jx = np.array([j.mean() for j in jx_list]).reshape(grid_N.shape)
+    grid_jy = np.array([j.mean() for j in jy_list]).reshape(grid_N.shape)
+    final_actions.update(grid_jx_mean=grid_jx, grid_jy_mean=grid_jy)
+    save_simulation(SIM_FILE, PARAMS, **final_actions)
+else:
+    grid_jx, grid_jy = sim['grid_jx_mean'], sim['grid_jy_mean']
+grid_pna = p_na(gjx_i, gjy_i, grid_jx)
 
 
 # %% Plot helpers
@@ -277,47 +342,71 @@ fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_const_ratio{SCAN_CONST
             dpi=200)
 plt.show()
 
-# %% Plot 3: KS p-values vs N, vs K_r, and vs (N, K_r) at constant ratio
-fig, axes = plt.subplots(3, 1, figsize=(7, 11))
-panels = [('N varied', 'N', f'N (with $K_r$={SCAN_N_K})'),
-          ('K_r varied', 'K', f'$K_r$ (with N={SCAN_K_N:.0e})'),
-          ('constant ratio', 'N', 'N')]
-for ax, (name, key, xlabel) in zip(axes, panels):
+# %% Plot 3: KS p-values of the three scans vs eps / K_r^2, on one panel
+# colour: plane (Jx / Jy); marker and line: scan (same styles as plot 1)
+scan_styles = {'N varied': ('o', '-', f'N varied, $K_r$={SCAN_N_K}'),
+               'K_r varied': ('^', '--', f'$K_r$ varied, N={SCAN_K_N:.0e}'),
+               'constant ratio': ('D', 'none', 'N and $K_r$ varied, constant ratio')}
+fig, ax = plt.subplots(figsize=(8, 5.5))
+for name, (marker, ls, _) in scan_styles.items():
     s = scans[name]
-    for p, marker, color, label in [(s['p_x'], 'o', 'C0', r'$J_x$ vs target exponential'),
-                                    (s['p_y'], 's', 'C3', r'$J_y$ vs target exponential')]:
+    for p, color in [(s['p_x'], 'C0'), (s['p_y'], 'C3')]:
         below = p < P_FLOOR    # drawn as triangles on the bottom of the axis
-        ax.plot(s[key], np.where(below, np.nan, p), marker + '-', color=color, label=label)
-        ax.plot(s[key][below], np.full(below.sum(), P_FLOOR), 'v', ms=6, color=color,
+        ax.plot(s['ratio'], np.where(below, np.nan, p), marker=marker, ls=ls, color=color,
+                mfc='none' if name == 'constant ratio' else color)
+        ax.plot(s['ratio'][below], np.full(below.sum(), P_FLOOR), 'v', ms=6, color=color,
                 clip_on=False)
-    ax.plot([], [], 'v', color='0.4', label=f'p < {P_FLOOR:g}')
-    ax.axhline(0.05, color='0.5', ls='--', lw=0.8, label='p = 0.05')
-    ax.set_xscale('log')
-    ax.set_yscale('log')
-    ax.set_ylim(P_FLOOR, 1)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel('KS p-value')
-    ax.legend(fontsize=7)
-axes[0].set_title('N varied')
-axes[1].set_title(r'$K_r$ varied')
-# constant ratio: K_r = sqrt(2 delta_max / (N ratio)) on the top axis
-def n_to_k(nn):
-    with np.errstate(divide='ignore'):
-        return np.sqrt(2 * DELTA_MAX / (np.asarray(nn, dtype=float) * SCAN_CONST_RATIO))
-
-
-def k_to_n(kk):
-    with np.errstate(divide='ignore'):
-        return 2 * DELTA_MAX / (np.asarray(kk, dtype=float)**2 * SCAN_CONST_RATIO)
-
-
-top = axes[2].secondary_xaxis('top', functions=(n_to_k, k_to_n))
-top.set_xlabel('$K_r$')
-axes[2].set_title(rf'N and $K_r$ varied, constant $\epsilon / K_r^2$ = {SCAN_CONST_RATIO:.0e}', pad=28)
-fig.suptitle(SUPTITLE + '\nKS test of the final actions against the perfect-sharing distribution',
-             fontsize=10)
+# legend: planes by colour, scans by marker
+handles = [ax.plot([], [], color='C0', lw=2, label=r'$J_x$ vs target exponential')[0],
+           ax.plot([], [], color='C3', lw=2, label=r'$J_y$ vs target exponential')[0]]
+handles += [ax.plot([], [], marker=marker, ls=ls, color='0.3', label=label)[0]
+            for marker, ls, label in scan_styles.values()]
+handles += [ax.plot([], [], 'v', color='0.4', label=f'p < {P_FLOOR:g}')[0],
+            ax.axhline(0.05, color='0.5', ls=':', lw=0.8, label='p = 0.05')]
+ax.legend(handles=handles, fontsize=7)
+ax.set_xscale('log')
+ax.set_yscale('log')
+ax.set_ylim(P_FLOOR, 1)
+ax.set_xlabel(RATIO_LABEL)
+ax.set_ylabel('KS p-value')
+ax.set_title('KS test of the final actions against the perfect-sharing distribution')
+fig.suptitle(SUPTITLE)
 fig.tight_layout()
 fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_ks_{FIG_TAG}.png', dpi=200)
+plt.show()
+
+# %% Plot 4: colour map of P_na in the (N, K_r) plane
+def log_edges(v):
+    """Cell edges for pcolormesh on a log axis: geometric midpoints."""
+    lv = np.log10(v)
+    mid = (lv[:-1] + lv[1:]) / 2
+    return 10 ** np.r_[2 * lv[0] - mid[0], mid, 2 * lv[-1] - mid[-1]]
+
+
+fig, ax = plt.subplots(figsize=(8, 6))
+mesh = ax.pcolormesh(log_edges(np.array(GRID_N_VALUES, dtype=float)),
+                     log_edges(np.array(GRID_K_VALUES)), grid_pna,
+                     cmap='viridis', vmin=0, vmax=1, shading='flat')
+fig.colorbar(mesh, ax=ax, label=r'$P_{na}$ (0: perfect sharing, 1: none)')
+# lines of constant eps / K_r^2: K_r = sqrt(2 delta_max / (N ratio))
+nn = log_edges(np.array(GRID_N_VALUES, dtype=float))[[0, -1]]
+for ratio in 10.0 ** np.arange(-9, 0):
+    ax.plot(nn, np.sqrt(2 * DELTA_MAX / (nn * ratio)), color='w', lw=0.6, ls='--')
+    kk = np.sqrt(2 * DELTA_MAX / (nn[-1] * ratio))
+    if GRID_K_VALUES[0] <= kk <= GRID_K_VALUES[-1]:
+        ax.annotate(f'{ratio:.0e}', (nn[-1], kk), color='w', fontsize=7,
+                    ha='right', va='bottom')
+ax.set_xscale('log')
+ax.set_yscale('log')
+ax.set_xlim(log_edges(np.array(GRID_N_VALUES, dtype=float))[[0, -1]])
+ax.set_ylim(log_edges(np.array(GRID_K_VALUES))[[0, -1]])
+ax.set_xlabel('N (turns of the sweep)')
+ax.set_ylabel('$K_r$')
+ax.set_title(r'$P_{na}$ vs N and $K_r$ (dashed: constant $\epsilon / K_r^2$), '
+             f'{GRID_N_PART:.0e} particles per case', fontsize=9)
+fig.suptitle(SUPTITLE)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_sharing_adiabaticity_pna_map_{FIG_TAG}.png', dpi=200)
 plt.show()
 
 # %%

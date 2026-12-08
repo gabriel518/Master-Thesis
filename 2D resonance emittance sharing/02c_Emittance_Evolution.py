@@ -12,14 +12,20 @@ At each snapshot:
     with the perfect-sharing ones, <Jx,f> = (m/n) eps_y, <Jy,f> = (n/m) eps_x
     (Bazzani, Capoani, Giovannozzi, EPJ Plus 137:594 (2022), Eq. 46);
   - each marginal is tested with a one-sample Kolmogorov-Smirnov test against
-    a theoretical exponential: the initial one, exp(-J/eps)/eps with the
-    initial emittances, while delta > 0, and the perfect-sharing one (Eq. 45)
-    while delta < 0. Only these two distributions are known, so the p-values
-    are meaningless near the crossing (delta ~ 0); far from it they show how
-    the beam leaves the initial distribution and reaches the final one.
+    three exponentials exp(-J/eps)/eps: the expected initial one (initial
+    emittances), the expected final one (perfect sharing, Eq. 45), and the one
+    whose mean is the empirical mean <J> of the snapshot. The last test only
+    checks the exponential shape; it is biased, since the mean of the target
+    distribution is estimated from the data;
+  - the correlation between Jx and Jy over the particles,
+    r = cov(Jx, Jy) / (std(Jx) std(Jy)), is computed. It is 0 for the initial
+    (factorised) distribution and for the perfect-sharing one (Eq. 45).
+The actions (Jx, Jy) of every particle are also saved at the resonance
+crossing (delta = 0, after N_TURNS // 2 turns).
 """
 
 # %% Imports
+import hashlib
 from math import factorial
 from pathlib import Path
 
@@ -57,6 +63,16 @@ P_FLOOR = 1e-4                 # bottom of the p-value axis; smaller p drawn as 
 FIG_TAG = (f'wx{OMEGA_X}_res{RESONANCE[0]}-{RESONANCE[1]}_dmax{DELTA_MAX}'
            f'_r{ORDER_R}_K{K_R}_J{J_R}_turns{N_TURNS:.0e}_part{N_PART:.0e}'
            f'_ex{EPSILON_X:.0e}_ey{EPSILON_Y:.0e}')
+
+# Simulation saved next to the figures; only simulated if this file is missing
+PARAMS = dict(OMEGA_X=OMEGA_X, RESONANCE=RESONANCE, RESONANCE_K=RESONANCE_K,
+              DELTA_MAX=DELTA_MAX, ORDER_R=ORDER_R, K_R=K_R, J_R=J_R,
+              BETA_X=BETA_X, BETA_Y=BETA_Y, N_TURNS=N_TURNS, N_PART=N_PART,
+              EPSILON_X=EPSILON_X, EPSILON_Y=EPSILON_Y, SEED=SEED, N_SNAPSHOTS=N_SNAPSHOTS)
+# the hash covers every parameter, so a different set of parameters never
+# gives the same file name (FIG_TAG alone does not contain all of them)
+PARAMS_HASH = hashlib.sha1(repr(sorted(PARAMS.items())).encode()).hexdigest()[:8]
+SIM_FILE = FIG_DIR / f'{FIG_PREFIX}_simulation_{FIG_TAG}_{PARAMS_HASH}.npz'
 
 
 # %% Functions (same as 02a)
@@ -99,89 +115,165 @@ def actions(x, px, y, py):
     return (x**2 + px**2) / 2, (y**2 + py**2) / 2
 
 
+def load_simulation(path, params):
+    """Load the saved simulation if it exists, else return None. The
+    parameters stored in the npz (param_<name>) are checked as a safeguard."""
+    if not path.exists():
+        return None
+    data = dict(np.load(path))
+    for key, value in params.items():
+        saved = data.get(f'param_{key}')
+        if saved is None or not np.array_equal(saved, np.asarray(value)):
+            raise ValueError(f'{path.name}: parameter {key} differs from the saved one')
+    print(f'loaded {path.name}')
+    return data
+
+
+def save_simulation(path, params, **arrays):
+    """Save the results and every parameter (as param_<name>) in an npz."""
+    np.savez(path, **arrays, **{f'param_{k}': np.asarray(v) for k, v in params.items()})
+    print(f'saved {path.name}')
+
+
 # %% Theoretical distributions
 m, n = RESONANCE
 EPS_X_FINAL = m / n * EPSILON_Y    # perfect sharing, Eq. 46
 EPS_Y_FINAL = n / m * EPSILON_X
 
-# %% Tracking, with snapshots
-rng = np.random.default_rng(SEED)
-x, px, y, py = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
-deltas = np.linspace(DELTA_MAX, -DELTA_MAX, N_TURNS)
-omegas_y = omega_y_from_resonance(OMEGA_X, RESONANCE, deltas)
-snap_turns = np.unique(np.linspace(0, N_TURNS, N_SNAPSHOTS).round().astype(int))
+# %% Tracking, with snapshots (loaded from SIM_FILE if already done)
+SNAP_KEYS = ['snap_turns', 'snap_delta', 'jx_mean', 'jy_mean', 'p_x_init', 'p_y_init',
+             'p_x_final', 'p_y_final', 'p_x_emp', 'p_y_emp', 'corr', 'n_alive']
+CROSS_TURN = N_TURNS // 2    # delta = 0 (up to half a step) after this many turns
+CROSS_KEYS = ['jx_cross', 'jy_cross']
+sim = load_simulation(SIM_FILE, PARAMS)
+if sim is not None and not all(k in sim for k in SNAP_KEYS + CROSS_KEYS):
+    print(f'{SIM_FILE.name} was made by an older version of the script, simulating again')
+    sim = None
+if sim is None:
+    rng = np.random.default_rng(SEED)
+    x, px, y, py = initial_distribution(N_PART, EPSILON_X, EPSILON_Y, rng)
+    deltas = np.linspace(DELTA_MAX, -DELTA_MAX, N_TURNS)
+    omegas_y = omega_y_from_resonance(OMEGA_X, RESONANCE, deltas)
+    snap_turns = np.unique(np.linspace(0, N_TURNS, N_SNAPSHOTS).round().astype(int))
 
-snap_delta = np.empty(len(snap_turns))
-jx_mean, jy_mean = np.empty(len(snap_turns)), np.empty(len(snap_turns))
-p_x, p_y = np.empty(len(snap_turns)), np.empty(len(snap_turns))
-i_snap = 0
-for turn in range(N_TURNS + 1):
-    if turn == snap_turns[i_snap]:    # state after `turn` turns
-        jx, jy = actions(x, px, y, py)
-        alive = np.isfinite(jx) & np.isfinite(jy)
-        jx, jy = jx[alive], jy[alive]
-        delta = deltas[min(turn, N_TURNS - 1)]    # delta of the last turn done
-        eps_x_ref, eps_y_ref = ((EPSILON_X, EPSILON_Y) if delta > 0
-                                else (EPS_X_FINAL, EPS_Y_FINAL))
-        snap_delta[i_snap] = delta
-        jx_mean[i_snap], jy_mean[i_snap] = jx.mean(), jy.mean()
-        p_x[i_snap] = kstest(jx, 'expon', args=(0, eps_x_ref)).pvalue
-        p_y[i_snap] = kstest(jy, 'expon', args=(0, eps_y_ref)).pvalue
-        i_snap += 1
-        if i_snap == len(snap_turns):
-            break
-    x, px, y, py = henon_step(x, px, y, py, OMEGA_X, omegas_y[turn])
-    if turn % (N_TURNS // 10) == 0:
-        print(f'turn {turn} / {N_TURNS}')
+    res = {k: np.empty(len(snap_turns)) for k in SNAP_KEYS if k != 'snap_turns'}
+    i_snap = 0
+    for turn in range(N_TURNS + 1):
+        if turn == CROSS_TURN:    # all the actions at the crossing
+            cross = dict(zip(CROSS_KEYS, actions(x, px, y, py)))
+        if turn == snap_turns[i_snap]:    # state after `turn` turns
+            jx, jy = actions(x, px, y, py)
+            alive = np.isfinite(jx) & np.isfinite(jy)
+            jx, jy = jx[alive], jy[alive]
+            res['snap_delta'][i_snap] = deltas[min(turn, N_TURNS - 1)]    # last turn done
+            res['jx_mean'][i_snap], res['jy_mean'][i_snap] = jx.mean(), jy.mean()
+            res['n_alive'][i_snap] = alive.sum()
+            res['corr'][i_snap] = np.corrcoef(jx, jy)[0, 1]
+            for plane, j, eps_i, eps_f in [('x', jx, EPSILON_X, EPS_X_FINAL),
+                                           ('y', jy, EPSILON_Y, EPS_Y_FINAL)]:
+                for ref, eps in [('init', eps_i), ('final', eps_f), ('emp', j.mean())]:
+                    res[f'p_{plane}_{ref}'][i_snap] = kstest(j, 'expon', args=(0, eps)).pvalue
+            i_snap += 1
+            if i_snap == len(snap_turns):
+                break
+        x, px, y, py = henon_step(x, px, y, py, OMEGA_X, omegas_y[turn])
+        if turn % (N_TURNS // 10) == 0:
+            print(f'turn {turn} / {N_TURNS}')
+    save_simulation(SIM_FILE, PARAMS, snap_turns=snap_turns, **res, **cross)
+    sim = dict(res, snap_turns=snap_turns, **cross)
 
-print(f'{alive.sum()} / {N_PART} particles survived')
+snap_turns, snap_delta = sim['snap_turns'], sim['snap_delta']
+jx_mean, jy_mean = sim['jx_mean'], sim['jy_mean']
+pvals = {k: sim[k] for k in SNAP_KEYS if k.startswith('p_')}
+
+print(f'{int(sim["n_alive"][-1])} / {N_PART} particles survived')
 print(f'final: <Jx> = {jx_mean[-1]:.3e} (target {EPS_X_FINAL:.3e}), '
       f'<Jy> = {jy_mean[-1]:.3e} (target {EPS_Y_FINAL:.3e}), '
-      f'KS p-values: Jx {p_x[-1]:.2e}, Jy {p_y[-1]:.2e}')
+      f'KS p-values vs final: Jx {pvals["p_x_final"][-1]:.2e}, Jy {pvals["p_y_final"][-1]:.2e}')
 
-# %% Plot
 turn_cross = snap_turns[np.argmax(snap_delta <= 0)]    # first snapshot with delta <= 0
-fig, (ax_j, ax_p) = plt.subplots(2, 1, figsize=(9, 8), sharex=True)
+SUPTITLE = (f'Crossing of the {RESONANCE} resonance in {N_TURNS:.0e} turns, '
+            rf'$\omega_x$={OMEGA_X}, $\delta_{{max}}$={DELTA_MAX}, $K_r$={K_R}')
 
-ax_j.plot(snap_turns, jx_mean, color='C0', label=r'$\langle J_x \rangle$')
-ax_j.plot(snap_turns, jy_mean, color='C3', label=r'$\langle J_y \rangle$')
-ax_j.axhline(EPSILON_X, color='C0', ls=':', lw=1, label=r'initial $\varepsilon_x$')
-ax_j.axhline(EPSILON_Y, color='C3', ls=':', lw=1, label=r'initial $\varepsilon_y$')
-ax_j.axhline(EPS_X_FINAL, color='C0', ls='--', lw=1,
-             label=r'perfect sharing $(m/n)\varepsilon_y$')
-ax_j.axhline(EPS_Y_FINAL, color='C3', ls='--', lw=1,
-             label=r'perfect sharing $(n/m)\varepsilon_x$')
-ax_j.set_ylabel('mean action')
-ax_j.set_title('Mean actions')
-ax_j.legend(fontsize=7)
 
-for p, marker, color, label in [(p_x, 'o', 'C0', r'$J_x$'), (p_y, 's', 'C3', r'$J_y$')]:
-    below = p < P_FLOOR    # drawn as triangles on the bottom of the axis
-    ax_p.plot(snap_turns, np.where(below, np.nan, p), marker + '-', ms=2,
-              color=color, label=label)
-    ax_p.plot(snap_turns[below], np.full(below.sum(), P_FLOOR), 'v', ms=5, color=color,
-              clip_on=False)
-ax_p.plot([], [], 'v', color='0.4', label=f'p < {P_FLOOR:g}')
-ax_p.axhline(P_THRESHOLD, color='0.5', ls='--', lw=0.8, label=f'p = {P_THRESHOLD}')
-ax_p.set_yscale('log')
-ax_p.set_ylim(P_FLOOR, 1.5)
-ax_p.set_xlabel('turn')
-ax_p.set_ylabel('KS p-value')
-ax_p.set_title(r'KS test vs initial distribution ($\delta > 0$) '
-               r'and perfect-sharing distribution ($\delta < 0$)')
-ax_p.legend(fontsize=7, loc='lower left')
+def mark_crossing(ax):
+    ax.axvline(turn_cross, color='k', lw=0.8, label=r'resonance crossing ($\delta = 0$)')
 
-for ax in (ax_j, ax_p):
-    ax.axvline(turn_cross, color='k', lw=0.8)
-    ax.axvspan(0, turn_cross, color='0.9', zorder=0)
-ax_p.text(0.02, 0.93, r'$\delta > 0$: initial reference', transform=ax_p.transAxes, fontsize=8)
-ax_p.text(0.98, 0.93, r'$\delta < 0$: final reference', transform=ax_p.transAxes,
-          fontsize=8, ha='right')
 
-fig.suptitle(f'Crossing of the {RESONANCE} resonance in {N_TURNS:.0e} turns, '
-             rf'$\omega_x$={OMEGA_X}, $\delta_{{max}}$={DELTA_MAX}, $K_r$={K_R}')
+# %% Plot 1: mean actions
+fig, ax = plt.subplots(figsize=(9, 4.5))
+ax.plot(snap_turns, jx_mean, color='C0', label=r'$\langle J_x \rangle$')
+ax.plot(snap_turns, jy_mean, color='C3', label=r'$\langle J_y \rangle$')
+ax.axhline(EPSILON_X, color='C0', ls=':', lw=1, label=r'initial $\varepsilon_x$')
+ax.axhline(EPSILON_Y, color='C3', ls=':', lw=1, label=r'initial $\varepsilon_y$')
+ax.axhline(EPS_X_FINAL, color='C0', ls='--', lw=1,
+           label=r'perfect sharing $(m/n)\varepsilon_y$')
+ax.axhline(EPS_Y_FINAL, color='C3', ls='--', lw=1,
+           label=r'perfect sharing $(n/m)\varepsilon_x$')
+mark_crossing(ax)
+ax.set_xlabel('turn')
+ax.set_ylabel('mean action')
+ax.set_title('Mean actions')
+ax.legend(fontsize=7)
+fig.suptitle(SUPTITLE)
 fig.tight_layout()
 fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_{FIG_TAG}.png', dpi=200)
+plt.show()
+
+
+# %% Plot 2: KS p-values vs the expected distributions and vs the empirical-mean exponential
+def plot_pvalues(ax, curves):
+    """curves: list of (p-values, colour, line style, label)."""
+    for p, color, ls, label in curves:
+        below = p < P_FLOOR    # drawn as triangles on the bottom of the axis
+        ax.plot(snap_turns, np.where(below, np.nan, p), ls=ls, marker='o', ms=2,
+                color=color, label=label)
+        ax.plot(snap_turns[below], np.full(below.sum(), P_FLOOR), 'v', ms=5, color=color,
+                clip_on=False)
+    ax.plot([], [], 'v', color='0.4', label=f'p < {P_FLOOR:g}')
+    ax.axhline(P_THRESHOLD, color='0.5', ls=':', lw=0.8, label=f'p = {P_THRESHOLD}')
+    mark_crossing(ax)
+    ax.set_yscale('log')
+    ax.set_ylim(P_FLOOR, 1.5)
+    ax.set_ylabel('KS p-value')
+    ax.legend(fontsize=7, loc='lower left')
+
+
+fig, (ax_e, ax_m) = plt.subplots(2, 1, figsize=(9, 8), sharex=True)
+# each reference only where it applies: initial before the crossing, final after
+before = snap_delta > 0
+plot_pvalues(ax_e, [(np.where(before, pvals['p_x_init'], pvals['p_x_final']), 'C0', '-', r'$J_x$'),
+                    (np.where(before, pvals['p_y_init'], pvals['p_y_final']), 'C3', '-', r'$J_y$')])
+ax_e.set_title(r'KS test vs the expected initial ($\delta > 0$) and final ($\delta < 0$) '
+               'exponentials')
+plot_pvalues(ax_m, [(pvals['p_x_emp'], 'C0', '-', r'$J_x$'),
+                    (pvals['p_y_emp'], 'C3', '-', r'$J_y$')])
+ax_m.set_title(r'KS test vs the exponential of mean $\langle J \rangle$ (biased)')
+ax_m.set_xlabel('turn')
+fig.suptitle(SUPTITLE)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_ks_{FIG_TAG}.png', dpi=200)
+plt.show()
+
+# %% Plot 3: actions at the crossing (scatter) and Jx-Jy correlation vs turn
+fig, (ax_s, ax_c) = plt.subplots(2, 1, figsize=(9, 9), height_ratios=[3, 2])
+ok = np.isfinite(sim['jx_cross']) & np.isfinite(sim['jy_cross'])
+ax_s.scatter(sim['jx_cross'][ok], sim['jy_cross'][ok], s=1, alpha=0.3, color='k',
+             rasterized=True)
+ax_s.set_xlabel('$J_x$')
+ax_s.set_ylabel('$J_y$')
+ax_s.set_title(rf'Actions at the resonance crossing ($\delta = 0$, turn {CROSS_TURN})')
+
+ax_c.plot(snap_turns, sim['corr'], 'o-', ms=2, color='k')
+ax_c.axhline(0, color='0.5', lw=0.8)
+mark_crossing(ax_c)
+ax_c.set_xlabel('turn')
+ax_c.set_ylabel(r'corr($J_x$, $J_y$)')
+ax_c.set_title('Correlation between $J_x$ and $J_y$')
+ax_c.legend(fontsize=7)
+fig.suptitle(SUPTITLE)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_crossing_{FIG_TAG}.png', dpi=200)
 plt.show()
 
 # %%
