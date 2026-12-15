@@ -82,8 +82,8 @@ SCAN_CONST_RATIO_LOW = 1e-7    # second level, same N: K_r from 1.4 to 14
 SCAN_CONST_N_VALUES = [int(1e4), int(3e4), int(1e5), int(3e5), int(1e6)]
 # grid: every (N, K_r) pair, for the P_na colour map. Fewer particles per case
 # (the first GRID_N_PART of the beam), since only the mean actions are needed
-GRID_N_VALUES = np.logspace(3, 5, 9).round().astype(int).tolist()    # 1e3 to 1e5
-GRID_K_VALUES = np.logspace(-2, 1, 13).round(4).tolist()             # 0.01 to 10
+GRID_N_VALUES = np.logspace(3, 5, 33).round().astype(int).tolist()    # 1e3 to 1e5
+GRID_K_VALUES = np.logspace(-2, 1, 49).round(4).tolist()             # 0.01 to 10
 GRID_N_PART = int(1e4)
 
 N_PART = int(1e4)              # particles per case
@@ -409,7 +409,7 @@ plt.show()
 
 # %% Plot 4: colour map of P_na in the (N, K_r) plane, with its level sets and the
 # lines of constant eps / K_r^2
-PNA_LEVELS = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9]
+PNA_LEVELS = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.97, 0.99]
 
 
 def log_edges(v):
@@ -441,7 +441,7 @@ cs = ax.contour(grid_N, grid_K, grid_pna, levels=PNA_LEVELS, colors='r', linewid
 ax.clabel(cs, fmt='%g', fontsize=7, inline_spacing=2)
 ax.plot([], [], 'r', lw=1.2, label='level sets of $P_{na}$')
 ax.plot([], [], color='w', lw=0.6, ls='--', label=r'constant $\epsilon / K_r^2$')
-ax.legend(fontsize=7, loc='upper right', facecolor='0.4', labelcolor='w')
+ax.legend(fontsize=7, loc='lower left', facecolor='0.4', labelcolor='w')
 ax.set_xlabel('N (turns of the sweep)')
 ax.set_ylabel('$K_r$')
 ax.set_title(r'$P_{na}$ vs N and $K_r$, '

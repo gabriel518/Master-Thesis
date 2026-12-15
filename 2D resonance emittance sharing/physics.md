@@ -143,11 +143,11 @@ This bottom panel shows that $\epsilon / K_r^2$ is not the only relevant paramet
 
 The resonant Hamiltonian assumes a single resonance, so under these conditions its form is not suitable and it cannot be used to describe the crossing.
 
-To map the whole parameter space, $P_{na}$ is also computed on a grid of 9 values of $N$ ($10^3$ to $10^5$) and 13 values of $K_r$ ($0.01$ to $10$), with $10^4$ particles per case.
+To map the whole parameter space, $P_{na}$ is also computed on a grid of 33 values of $N$ ($10^3$ to $10^5$) and 49 values of $K_r$ ($0.01$ to $10$), with $10^4$ particles per case.
 
 ![P_na map](02b_sharing_adiabaticity_pna_map_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
 
-The colormap shows $P_{na}$ in the $(N, K_r)$ plane, with lines of constant $\epsilon / K_r^2$. Along these lines $P_{na}$ is nearly constant, except at the largest $K_r$.
+The colormap shows $P_{na}$ in the $(N, K_r)$ plane, with the level sets of $P_{na}$ (red) and the lines of constant $\epsilon / K_r^2$ (dashed white). The two families of lines are roughly parallel, except at the largest $K_r$, where the level set $P_{na} = 0.05$ becomes almost horizontal.
 
 These plots were produced by [02b_Sharing_Adiabaticity.py](02b_Sharing_Adiabaticity.py).
 
