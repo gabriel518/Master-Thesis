@@ -108,13 +108,13 @@ These plots were produced by [02a_Emittance_Sharing.py](02a_Emittance_Sharing.py
 
 The sharing is adiabatic if the action is conserved away from the coupling arc and the jump at the crossing is the one predicted above. With a linear sweep, $\mathcal{H} = \epsilon t J_1 + \mathcal{H}_0(J_1) + G \mathcal{H}_1(\phi_1, J_1)$ with $\epsilon = 2\delta_{max}/N$ the sweep rate per turn. With the rescaled time $\bar t = G t$, the sweep only enters through $\epsilon / G^2$ (paper, Eqs. 52–54): the adiabaticity parameter, which must be small. Since $G \propto K_r$, we use $\epsilon / K_r^2$.
 
-**02b_Sharing_Adiabaticity.py** repeats the sharing of `02a_Emittance_Sharing.py` at fixed $\delta_{max}$: varying $\delta_{max}$ would also change which part of the beam the coupling arc sweeps (a geometric effect). Three scans test whether $\epsilon / K_r^2$ is the only relevant parameter: $N$ varied at fixed $K_r$, $K_r$ varied at fixed $N$ (both should give the same curve), and $N$ and $K_r$ varied together at constant $\epsilon / K_r^2$ (the result should not change). $K_r$ also sets the amplitude detuning ($\alpha \propto K_r^2$) and, at fixed emittance, the size of the beam compared with the nonlinearity, which can break this scaling. The script plots the final $\langle J_x \rangle$, $\langle J_y \rangle$ and the figure of merit (paper, Eq. 56)
+**02b_Sharing_Adiabaticity.py** repeats the sharing of `02a_Emittance_Sharing.py` at fixed $\delta_{max}$: varying $\delta_{max}$ would also change which part of the beam the coupling arc sweeps (a geometric effect). Three scans test whether $\epsilon / K_r^2$ is the only relevant parameter: $N$ varied at fixed $K_r$, $K_r$ varied at fixed $N$ (both should give the same curve), and $N$ and $K_r$ varied together at constant $\epsilon / K_r^2$ (the result should not change), for two values of this ratio, $2 \times 10^{-6}$ and $10^{-7}$. $K_r$ also sets the amplitude detuning ($\alpha \propto K_r^2$) and, at fixed emittance, the size of the beam compared with the nonlinearity, which can break this scaling. The script plots the final $\langle J_x \rangle$, $\langle J_y \rangle$ and the figure of merit (paper, Eq. 56)
 
 $$
 P_{na} = 1 - \frac{\langle J_{x,f} \rangle - \langle J_{x,i} \rangle}{(m/n) \langle J_{y,i} \rangle - \langle J_{x,i} \rangle}
 $$
 
-as functions of $\epsilon / K_r^2$ (first two scans) or of $N$ (constant ratio). $P_{na} = 0$ for a perfect sharing and $1$ for no sharing.
+as functions of $\epsilon / K_r^2$ (first two scans) or of $N$ (constant ratio $2 \times 10^{-6}$; the scan at $10^{-7}$ is only used in the KS test below). $P_{na} = 0$ for a perfect sharing and $1$ for no sharing.
 
 $P_{na}$ only checks the mean actions. To check the whole distribution, the final actions are compared with the perfect-sharing distribution (paper, Eq. 45)
 
@@ -122,21 +122,28 @@ $$
 \rho_f(J_x, J_y) = \frac{1}{\varepsilon_{x,f} \varepsilon_{y,f}} \exp\left( -\frac{J_x}{\varepsilon_{x,f}} - \frac{J_y}{\varepsilon_{y,f}} \right), \qquad \varepsilon_{x,f} = \frac{m}{n} \varepsilon_{y,i}, \quad \varepsilon_{y,f} = \frac{n}{m} \varepsilon_{x,i} .
 $$
 
-It factorises, so each marginal is tested against its exponential with a one-sample Kolmogorov–Smirnov test, which compares the empirical cumulative distribution with the theoretical one. The target emittances are fixed by the theory, not fitted on the sample, so the standard test applies. A small p-value rejects the perfect-sharing distribution; a large one only means that no deviation is detected with this number of particles. The p-values of the three scans are plotted on a single panel against $\epsilon / K_r^2$; p-values below $10^{-4}$ are drawn as triangles on the bottom axis.
+It factorises, so each marginal is tested against its exponential with a one-sample Kolmogorov–Smirnov test, which compares the empirical cumulative distribution with the theoretical one. The target emittances are fixed by the theory, not fitted on the sample, so the standard test applies. A small p-value rejects the perfect-sharing distribution; a large one only means that no deviation is detected with this number of particles. The p-values of all the scans are plotted on a single panel against $\epsilon / K_r^2$, and those of the second constant-ratio scan ($\epsilon / K_r^2 = 10^{-7}$) alone against $K_r$ in a second panel below; p-values below $10^{-4}$ are drawn as triangles on the bottom axis.
 
 ![Sharing vs adiabaticity](02b_sharing_adiabaticity_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
 
-Here $\epsilon / K_r^2$ is varied in two independent ways ($\delta_{max} = 0.1$): either through the sweep speed, with $N$ from $10^3$ to $10^6$ at fixed $K_r = 1$ (N scan), or through the coupling strength, with $K_r$ from 0.01 to 10 at fixed $N = 10^5$ (K_r scan). Plotted against $\epsilon / K_r^2$, the N scan and the K_r scan fall on the same curve, so $\epsilon / K_r^2$ is indeed the relevant parameter. $P_{na}$ is close to 0 for small $\epsilon / K_r^2$ and grows towards 1 for large ones, where the sweep is too fast for the particles to follow the coupling arc. For the largest $K_r$ the sharing degrades again although $\epsilon / K_r^2$ is small: at fixed $\delta_{max}$, the coupling arc then exists only near $\delta = 0$ relative to the beam size, so the sweep does not start and end far enough from the resonance for the whole beam (the tails are not, or not completely, crossed).
+Here $\epsilon / K_r^2$ is varied in two independent ways ($\delta_{max} = 0.1$): either through the sweep speed, with $N$ from $10^3$ to $10^6$ at fixed $K_r = 1$ (N scan), or through the coupling strength, with $K_r$ from 0.01 to 10 at fixed $N = 10^5$ (K_r scan). Plotted against $\epsilon / K_r^2$, the N scan and the K_r scan fall on the same curve, so $\epsilon / K_r^2$ is indeed the relevant parameter as long as $K_r$ is not too large. $P_{na}$ is close to 0 for small $\epsilon / K_r^2$ and grows towards 1 for large ones, where the sweep is too fast for the particles to follow the coupling arc. For the largest $K_r$ the sharing degrades again although $\epsilon / K_r^2$ is small: the hypotheses of the model no longer hold (see the KS test below).
 
 ![Constant ratio](02b_sharing_adiabaticity_const_ratio2e-06_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
 
-Here $N$ (from $10^4$ to $10^6$) and $K_r$ (from 3.16 to 0.32) are varied together at constant $\epsilon / K_r^2 = 2 \times 10^{-6}$. The final actions and $P_{na}$ barely change: the result only depends on the ratio, over two decades of $N$.
+Here $N$ (from $10^4$ to $10^6$) and $K_r$ (from 3.16 to 0.32) are varied together at constant $\epsilon / K_r^2 = 2 \times 10^{-6}$. The final actions and $P_{na}$ barely change: the result only depends on the ratio, over two decades of $N$. This holds for these moderate values of $K_r$ only (see the KS test below).
 
 ![KS p-values](02b_sharing_adiabaticity_ks_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
 
-The KS test gives the same picture for the whole distribution. The perfect-sharing distribution is rejected for large $\epsilon / K_r^2$ (fast sweep) and is no longer rejected ($p > 0.05$) for small ones, except at the largest $K_r$, where the KS test detects the deviation discussed above. At constant ratio, all p-values stay above 0.05. The p-values also depend on the sample drawn at the start (same particles in every case), so their exact values should not be over-interpreted.
+The KS test gives the same picture for the whole distribution. The perfect-sharing distribution is rejected for large $\epsilon / K_r^2$ (fast sweep) and is no longer rejected ($p > 0.05$) for small ones, except at the largest $K_r$, where the KS test detects the deviation discussed above. At constant $\epsilon / K_r^2 = 2 \times 10^{-6}$ ($K_r$ from 0.32 to 3.16), all p-values stay above 0.05, but the one of $J_x$ decreases steadily with $K_r$, from 0.22 to 0.06. At constant $\epsilon / K_r^2 = 10^{-7}$ ($K_r$ from 1.4 to 14, bottom panel), the sweep is more adiabatic, yet the perfect-sharing distribution is rejected at large $K_r$: for $J_x$ the p-value goes from 0.58 at $K_r = 1.4$ to $3 \times 10^{-3}$ at $K_r = 8.2$ and $7 \times 10^{-19}$ at $K_r = 14$ (where 9 particles out of $10^4$ are lost and excluded from the test). The p-values also depend on the sample drawn at the start (same particles in every case), so their exact values should not be over-interpreted.
 
-To map the whole parameter space, $P_{na}$ is also computed on a grid of 9 values of $N$ ($10^3$ to $10^5$) and 13 values of $K_r$ ($0.01$ to $10$), with $10^4$ particles per case. A mean action needs fewer particles than a KS test, which looks at the largest deviation over the whole distribution, so this grid uses a smaller beam than the scans.
+This bottom panel shows that $\epsilon / K_r^2$ is not the only relevant parameter: at large $K_r$, the hypotheses of our model break down, for two reasons.
+
+1. A large $K_r$ perturbs the motion from the very beginning of the sweep. At fixed $\delta_{max}$, the beam neither starts nor ends far from the perturbation, whereas the model assumes unperturbed motion (linear actions conserved) on both sides of the crossing. This is shown turn by turn in the large $K_r$ part of `02c_Emittance_Evolution.py`.
+2. At large $K_r$, other nearby resonances can also capture particles.
+
+The resonant Hamiltonian assumes a single resonance, so under these conditions its form is not suitable and it cannot be used to describe the crossing.
+
+To map the whole parameter space, $P_{na}$ is also computed on a grid of 9 values of $N$ ($10^3$ to $10^5$) and 13 values of $K_r$ ($0.01$ to $10$), with $10^4$ particles per case.
 
 ![P_na map](02b_sharing_adiabaticity_pna_map_wx2.602_res1-2_dmax0.1_r2_J0.0_part1e+04_ex1e-04_ey1e-04.png)
 
@@ -146,7 +153,7 @@ These plots were produced by [02b_Sharing_Adiabaticity.py](02b_Sharing_Adiabatic
 
 ## 02c_Emittance_Evolution.py
 
-**02c_Emittance_Evolution.py** follows the beam during a single sweep, with parameters for which the sharing of `02a_Emittance_Sharing.py` is close to optimal.
+**02c_Emittance_Evolution.py** follows the beam during a single sweep, for two values of $K_r$: first $K_r = 1$, for which the sharing of `02a_Emittance_Sharing.py` is close to optimal, then $K_r = 10$, for which the model breaks down (see `02b_Sharing_Adiabaticity.py`).
 
 ![Emittance evolution](02c_emittance_evolution_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
 
@@ -160,12 +167,36 @@ In the top panel, only the initial and the perfect-sharing distributions are kno
 
 ![Crossing](02c_emittance_evolution_crossing_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
 
-The top panel shows the particles in the $(J_x, J_y)$ plane at $\delta = 0$. The bottom panel shows the correlation coefficient between $J_x$ and $J_y$,
+The top panel shows the correlation between $J_x$ and $J_y$ at $\delta = 0$: the particles are sorted by increasing $J_x$ and split into 10 groups of equal population, and the mean $J_y$ of each group is plotted against its mean $J_x$, with the error on the mean. Without correlation, the points would stay on the dashed line ($\langle J_y \rangle$ of all the particles); here the mean $J_y$ increases by about 45% from the first group to the last. The bottom panel shows the correlation coefficient between $J_x$ and $J_y$,
 
 $$
 r = \frac{\langle (J_x - \langle J_x \rangle)(J_y - \langle J_y \rangle) \rangle}{\sigma_{J_x} \sigma_{J_y}} ,
 $$
 
-against the number of turns. It is zero before and after the crossing (the distributions factorise) and becomes positive during the exchange ($r \approx 0.12$ at $\delta = 0$, well above the statistical noise $\sim 1/\sqrt{N_{part}} \approx 0.01$). The correlation is hardly visible in the scatter plot: the marginals are exponential and $r$ is dominated by the few particles in the tails.
+against the number of turns. It is zero before and after the crossing (the distributions factorise) and becomes positive during the exchange ($r$ peaks at about 0.12 just before $\delta = 0$ and is about 0.10 at $\delta = 0$, well above the statistical noise $\sim 1/\sqrt{N_{part}} \approx 0.01$). The correlation is weak ($r^2 \approx 1\%$ of the variance) and comes mostly from the particles in the tails.
+
+![KS and correlation](02c_emittance_evolution_ks_corr_wx2.602_res1-2_dmax0.1_r2_K1.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+The p-values against the initial ($\delta > 0$) and perfect-sharing ($\delta < 0$) exponentials (left axis) and the correlation (right axis) are superposed in the top panel. Both change in the same interval around $\delta = 0$: the p-values drop when the correlation rises, and recover as it decreases after the crossing. The bottom panel superposes the same p-values and the biased ones, against the exponential of mean $\langle J \rangle$. Away from the crossing the two tests agree; around it the biased p-values stay low for a shorter time, mostly just before $\delta = 0$, and are back above 0.05 right at $\delta = 0$. Part of the rejection by the first test therefore comes only from the change of the mean actions, while the shape departs from an exponential for a shorter time.
+
+### Large $K_r$
+
+The same four plots are repeated with $K_r = 10$ (`K_R = 10.0` in the script), everything else being the same.
+
+![Emittance evolution, large K_r](02c_emittance_evolution_wx2.602_res1-2_dmax0.1_r2_K10.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+The exchange is spread over most of the sweep instead of being localised around $\delta = 0$. $\langle J_y \rangle$ already jumps by about 7% at the very beginning, and the final values miss the perfect-sharing ones ($\langle J_x \rangle$ is 10% too high, $\langle J_y \rangle$ 3% too low).
+
+![KS evolution, large K_r](02c_emittance_evolution_ks_wx2.602_res1-2_dmax0.1_r2_K10.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+The p-values against the initial distribution drop from the first recorded turns, at $\delta \approx \delta_{max}$, and those against the perfect-sharing one have not recovered at the end of the sweep (final values: $3 \times 10^{-5}$ for $J_x$, $0.03$ for $J_y$). Against the exponential of mean $\langle J \rangle$ (bottom panel), $J_y$ is rejected almost from the start until the crossing, and the p-values of $J_x$ fluctuate around 0.05 after it: the shape itself is perturbed, not only the mean actions.
+
+![Crossing, large K_r](02c_emittance_evolution_crossing_wx2.602_res1-2_dmax0.1_r2_K10.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+The correlation at $\delta = 0$ is similar to the one for $K_r = 1$, but it is no longer a peak: it rises long before the crossing and is still about 0.09 at the end. The final actions are therefore not independent, contrary to the perfect-sharing distribution.
+
+![KS and correlation, large K_r](02c_emittance_evolution_ks_corr_wx2.602_res1-2_dmax0.1_r2_K10.0_J0.0_turns1e+06_part1e+04_ex1e-04_ey1e-04.png)
+
+There is no unperturbed interval before or after the crossing, neither for the p-values nor for the correlation. This illustrates the first reason given for `02b_Sharing_Adiabaticity.py`: at large $K_r$ the beam neither starts nor ends far from the perturbation.
 
 These plots were produced by [02c_Emittance_Evolution.py](02c_Emittance_Evolution.py).

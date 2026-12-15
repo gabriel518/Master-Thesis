@@ -236,10 +236,11 @@ def plot_pvalues(ax, curves):
     ax.set_yscale('log')
     ax.set_ylim(P_FLOOR, 1.5)
     ax.set_ylabel('KS p-value')
-    ax.legend(fontsize=7, loc='lower left')
+    # outside the axes: the curves can fill the whole panel at large K_r
+    ax.legend(fontsize=7, loc='upper left', bbox_to_anchor=(1.01, 1))
 
 
-fig, (ax_e, ax_m) = plt.subplots(2, 1, figsize=(9, 8), sharex=True)
+fig, (ax_e, ax_m) = plt.subplots(2, 1, figsize=(11, 8), sharex=True)
 # each reference only where it applies: initial before the crossing, final after
 before = snap_delta > 0
 plot_pvalues(ax_e, [(np.where(before, pvals['p_x_init'], pvals['p_x_final']), 'C0', '-', r'$J_x$'),
@@ -255,14 +256,25 @@ fig.tight_layout()
 fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_ks_{FIG_TAG}.png', dpi=200)
 plt.show()
 
-# %% Plot 3: actions at the crossing (scatter) and Jx-Jy correlation vs turn
-fig, (ax_s, ax_c) = plt.subplots(2, 1, figsize=(9, 9), height_ratios=[3, 2])
+# %% Plot 3: mean Jy per group of Jx at the crossing, and Jx-Jy correlation vs turn
+N_GROUPS = 10                  # groups of equal population, by increasing Jx
 ok = np.isfinite(sim['jx_cross']) & np.isfinite(sim['jy_cross'])
-ax_s.scatter(sim['jx_cross'][ok], sim['jy_cross'][ok], s=1, alpha=0.3, color='k',
-             rasterized=True)
-ax_s.set_xlabel('$J_x$')
-ax_s.set_ylabel('$J_y$')
-ax_s.set_title(rf'Actions at the resonance crossing ($\delta = 0$, turn {CROSS_TURN})')
+jx_c, jy_c = sim['jx_cross'][ok], sim['jy_cross'][ok]
+groups = np.array_split(np.argsort(jx_c), N_GROUPS)
+jx_g = np.array([jx_c[g].mean() for g in groups])
+jy_g = np.array([jy_c[g].mean() for g in groups])
+jy_err = np.array([jy_c[g].std(ddof=1) / np.sqrt(len(g)) for g in groups])    # error on the mean
+
+fig, (ax_s, ax_c) = plt.subplots(2, 1, figsize=(9, 9))
+ax_s.errorbar(jx_g, jy_g, yerr=jy_err, fmt='o', ms=4, capsize=3, color='k',
+              label=rf'mean $J_y$ of each group ({N_GROUPS} groups of equal population)')
+ax_s.axhline(jy_c.mean(), color='0.5', ls='--', lw=1,
+             label=r'$\langle J_y \rangle$ of all the particles (no correlation)')
+ax_s.set_xlabel('mean $J_x$ of the group')
+ax_s.set_ylabel('mean $J_y$ of the group')
+ax_s.set_ylim(bottom=0)
+ax_s.set_title(rf'Mean $J_y$ vs $J_x$ at the resonance crossing ($\delta = 0$, turn {CROSS_TURN})')
+ax_s.legend(fontsize=7)
 
 ax_c.plot(snap_turns, sim['corr'], 'o-', ms=2, color='k')
 ax_c.axhline(0, color='0.5', lw=0.8)
@@ -274,6 +286,36 @@ ax_c.legend(fontsize=7)
 fig.suptitle(SUPTITLE)
 fig.tight_layout()
 fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_crossing_{FIG_TAG}.png', dpi=200)
+plt.show()
+
+# %% Plot 4: KS p-values (initial / final reference) with the Jx-Jy correlation (top),
+# and with the p-values against the exponential of mean <J> (bottom), vs turn
+fig, (ax, ax_b) = plt.subplots(2, 1, figsize=(11.5, 10), sharex=True)
+plot_pvalues(ax, [(np.where(before, pvals['p_x_init'], pvals['p_x_final']), 'C0', '-',
+                   r'KS p-value, $J_x$'),
+                  (np.where(before, pvals['p_y_init'], pvals['p_y_final']), 'C3', '-',
+                   r'KS p-value, $J_y$')])
+ax_r = ax.twinx()    # correlation on the right axis
+ax_r.plot(snap_turns, sim['corr'], 'o-', ms=2, color='C2', label='correlation (right axis)')
+ax_r.set_ylabel(r'corr($J_x$, $J_y$)', color='C2')
+ax_r.tick_params(axis='y', colors='C2')
+handles = ax.get_legend_handles_labels()[0] + ax_r.get_legend_handles_labels()[0]
+ax.get_legend().remove()
+ax_r.legend(handles=handles, fontsize=7, loc='upper left', bbox_to_anchor=(1.09, 1))
+ax.set_title(r'KS test vs the expected initial ($\delta > 0$) and final ($\delta < 0$) '
+             'exponentials, and correlation', fontsize=10)
+plot_pvalues(ax_b, [(np.where(before, pvals['p_x_init'], pvals['p_x_final']), 'C0', '-',
+                     '$J_x$, vs initial / final'),
+                    (np.where(before, pvals['p_y_init'], pvals['p_y_final']), 'C3', '-',
+                     '$J_y$, vs initial / final'),
+                    (pvals['p_x_emp'], 'C9', '--', r'$J_x$, vs mean $\langle J \rangle$ (biased)'),
+                    (pvals['p_y_emp'], 'C1', '--', r'$J_y$, vs mean $\langle J \rangle$ (biased)')])
+ax_b.set_title(r'KS test vs the expected initial / final exponentials and vs the exponential '
+               r'of mean $\langle J \rangle$ (biased)', fontsize=10)
+ax_b.set_xlabel('turn')
+fig.suptitle(SUPTITLE)
+fig.tight_layout()
+fig.savefig(FIG_DIR / f'{FIG_PREFIX}_emittance_evolution_ks_corr_{FIG_TAG}.png', dpi=200)
 plt.show()
 
 # %%
